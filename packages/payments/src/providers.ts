@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { isAddress, isSignature } from '@solana/kit';
 import { commitmentMemo } from './commitment';
 import { splitAmount, toBaseUnits, type PayeeRole } from './money';
-import { assertDevnetGenesis, type SolanaRpc } from './rpc';
+import { assertDevnetGenesis, type SignatureInfo, type SolanaRpc } from './rpc';
 import { DEVNET_NETWORK, DEVNET_USDC_MINT, USDC_DECIMALS, associatedTokenAccount, buildPaymentTransaction } from './solana';
 import { verifyTransfer, type ExpectedPayment, type TransferCheck } from './verify';
 
@@ -193,19 +193,39 @@ export class SolanaUsdcDevnet implements PaymentProvider<SolanaPaymentRequest> {
    */
   async findPayment(
     request: SolanaPaymentRequest,
-    options: { readonly limit?: number; readonly skip?: (signature: string) => boolean } = {},
+    options: {
+      readonly limit?: number;
+      readonly skip?: (signature: string) => boolean;
+      /** The account's recent transactions, when the caller already read them (`recentPayments`). */
+      readonly recent?: readonly SignatureInfo[];
+    } = {},
   ): Promise<string | undefined> {
     await this.ensureDevnet();
-    const account = request.splits[0]?.tokenAccount;
+    const account = this.paymentAccount(request);
     if (account === undefined) return undefined;
     const expected = this.expected(request);
-    for (const entry of await this.rpc.getSignaturesForAddress(account, options.limit ?? 25)) {
+    const recent = options.recent ?? (await this.rpc.getSignaturesForAddress(account, options.limit ?? 25));
+    for (const entry of recent) {
       if (entry.err !== null || entry.memo === null || !entry.memo.includes(request.memo)) continue;
       if (options.skip?.(entry.signature) === true) continue;
       const tx = await this.rpc.getTransaction(entry.signature, 'finalized');
       if (verifyTransfer(tx, expected).ok) return entry.signature;
     }
     return undefined;
+  }
+
+  /** The account a request is found by: the rights holder's token account. */
+  paymentAccount(request: SolanaPaymentRequest): string | undefined {
+    return request.splits[0]?.tokenAccount;
+  }
+
+  /**
+   * The recent transactions of a payee account, newest first, read once so that the memos of
+   * many open requests can be matched against them (`findPayment` with `recent`).
+   */
+  async recentPayments(account: string, limit = 100): Promise<readonly SignatureInfo[]> {
+    await this.ensureDevnet();
+    return this.rpc.getSignaturesForAddress(account, limit);
   }
 
   /** Re-reads a finalized transaction and checks it, e.g. against the facts in a receipt. */

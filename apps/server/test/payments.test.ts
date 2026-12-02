@@ -393,6 +393,20 @@ describe('payment poller (fallback when the client never reports the signature)'
     expect(services.payments.get(id)?.status).toBe('succeeded');
   });
 
+  it('reads the recent transactions of each payee account once per pass, however many payments are open', async () => {
+    const payments = [await startPayment(), await startPayment(), await startPayment()];
+    const last = payments[2]!;
+    payOnChain(last.request);
+    let scans = 0;
+    rpc.getSignaturesForAddress = async () => {
+      scans++;
+      return [{ signature: SIGNATURE, err: null, memo: `[47] ${last.request.memo}`, blockTime: null }];
+    };
+    expect(await services.paymentService.poll()).toBe(1);
+    expect(scans).toBe(1);
+    expect(services.payments.get(last.id)?.status).toBe('succeeded');
+  });
+
   it('runs one pass at a time', async () => {
     await startPayment();
     let scans = 0;

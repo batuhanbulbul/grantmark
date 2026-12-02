@@ -12,6 +12,7 @@ import { canonicalLicense } from '@grantmark/hcs';
 import {
   isSolanaAddress,
   type PayeeRole,
+  type SignatureInfo,
   type SolanaPaymentRequest,
   type SolanaUsdcDevnet,
   type VerificationResult,
@@ -168,8 +169,16 @@ export class PaymentService {
     this.polling = true;
     try {
       let issued = 0;
+      // Open payments to one rights holder share a token account: its recent transactions are
+      // read once per pass, so the devnet calls grow with payees, not with open payments.
+      const recent = new Map<string, Promise<readonly SignatureInfo[] | undefined>>();
       for (const payment of this.payments.open()) {
-        if (await this.pollOne(payment)) issued++;
+        const account = this.provider.paymentAccount(payment.request);
+        if (account !== undefined && !recent.has(account)) {
+          recent.set(account, this.provider.recentPayments(account).catch(() => undefined));
+        }
+        const known = account === undefined ? undefined : await recent.get(account);
+        if (await this.pollOne(payment, known)) issued++;
       }
       return issued;
     } finally {
@@ -183,13 +192,17 @@ export class PaymentService {
     return other !== undefined && other.id !== payment.id;
   }
 
-  private async pollOne(payment: StoredPayment): Promise<boolean> {
+  private async pollOne(payment: StoredPayment, recent: readonly SignatureInfo[] | undefined): Promise<boolean> {
     // The memo finds the payment whichever transaction carried it: a wallet may resend a
     // transaction after the one the client reported was dropped. A transaction can carry
-    // several memos, so one that settled another payment is passed over.
-    const found = await this.provider
-      .findPayment(payment.request, { skip: (signature) => this.settledElsewhere(payment, signature) })
-      .catch(() => undefined);
+    // several memos, so one that settled another payment is passed over. Without the
+    // account's recent transactions (devnet failed) only the reported transaction is checked.
+    const found =
+      recent === undefined
+        ? undefined
+        : await this.provider
+            .findPayment(payment.request, { recent, skip: (signature) => this.settledElsewhere(payment, signature) })
+            .catch(() => undefined);
     if (found !== undefined && found !== payment.reportedSignature) {
       if ((await this.settleStored(payment, found, false)).kind === 'token') return true;
     }
