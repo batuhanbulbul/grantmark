@@ -26,7 +26,13 @@ import { claimHash, type PayeeStore, type PaymentStore, type StoredPayment } fro
 
 /** How long a payment request stays open (also x402's `max_timeout_seconds`). */
 export const PAYMENT_TIMEOUT_SECONDS = 600;
+/** As long as the provider accepts a block time past the deadline (its GRACE_MS). */
 const EXPIRY_GRACE_MS = 120_000;
+/**
+ * Finalizing takes about 13 s on devnet; the poller waits a minute more before it takes an
+ * account read as showing every transaction that could still pay.
+ */
+const FINALITY_MS = 60_000;
 
 export type StartOutcome =
   | { readonly kind: 'needs_payer'; readonly request: LicenseRequest }
@@ -244,19 +250,21 @@ export class PaymentService {
       if (!isOpen(current)) return false;
     }
 
-    // Past this, every transaction that could pay the request was finalized before the read.
-    const deadlinePassed = scan.at.getTime() > current.expiresAt.getTime() + EXPIRY_GRACE_MS;
+    // Past this, every transaction that could pay the request was finalized before the read (among
+    // the account's last 100). The payment may expire only after such a read that found nothing
+    // and could check every memo match.
+    const deadlinePassed = scan.at.getTime() > current.expiresAt.getTime() + EXPIRY_GRACE_MS + FINALITY_MS;
+    const completeLook = deadlinePassed && found === undefined && !lookupFailed;
     const reported = current.reportedSignature;
     if (reported !== undefined) {
       // A payment touches the payee account, so the account lists the reported transaction once it
       // is finalized. One it does not list is checked only to decide expiry, so made-up signatures
       // cannot make every pass ask devnet for them.
       const listed = scan.entries.some((entry) => entry.signature === reported);
-      if (!listed && !deadlinePassed) return false;
+      if (!listed && !completeLook) return false;
       return (await this.settleStored(current, reported, { by: 'recheck', listed })).kind === 'token';
     }
-    // Expire only after a complete look past the deadline that found nothing.
-    if (found === undefined && !lookupFailed && deadlinePassed) {
+    if (completeLook) {
       this.payments.update(current.id, { status: 'expired', reason: 'the payment request expired unpaid' });
     }
     return false;

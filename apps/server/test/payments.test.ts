@@ -481,13 +481,51 @@ describe('payment poller (fallback when the client never reports the signature)'
     expect(services.payments.get(id)?.status).toBe('expired');
   });
 
+  it.each([
+    ['devnet fails while the transaction found by memo is checked', 2],
+    ['devnet fails while the memo match is read', 1],
+  ])('does not expire on the reported transaction when %s', async (_label, failingRead) => {
+    const { id, request } = await startPayment();
+    // The reported transaction was dropped; the wallet resent one the client never reported.
+    expect((await token({ payment_id: id, payment_evidence: OTHER_SIGNATURE })).status).toBe(402);
+    const deadline = services.payments.get(id)!.expiresAt.getTime();
+    const resent = parsedTransactionFor(request, { signature: SIGNATURE, paidAt: new Date(deadline - 30_000) });
+    rpc.finalized.set(SIGNATURE, resent);
+    rpc.confirmed.set(SIGNATURE, resent);
+    rpc.history = [{ signature: SIGNATURE, err: null, memo: `[47] ${request.memo}`, blockTime: null }];
+    clock = new Date(deadline + 10 * 60_000);
+    let reads = 0;
+    const read = rpc.getTransaction.bind(rpc);
+    rpc.getTransaction = async (signature, commitment) => {
+      reads++;
+      if (reads === failingRead) throw new Error('429 Too Many Requests');
+      return read(signature, commitment);
+    };
+    await services.paymentService.poll();
+    expect(services.payments.get(id)?.status).toBe('requires_payment');
+    expect(await services.paymentService.poll()).toBe(1);
+    expect(services.payments.get(id)).toMatchObject({ status: 'succeeded', externalRef: SIGNATURE });
+  });
+
+  it('leaves a transaction sent at the end of the window time to finalize before it expires the payment', async () => {
+    const { id } = await startPayment();
+    const deadline = services.payments.get(id)!.expiresAt.getTime();
+    // Devnet accepts a payment up to two minutes past the deadline, and finalizing takes a while longer.
+    clock = new Date(deadline + 121_000);
+    await services.paymentService.poll();
+    expect(services.payments.get(id)?.status).toBe('requires_payment');
+    clock = new Date(deadline + 4 * 60_000);
+    await services.paymentService.poll();
+    expect(services.payments.get(id)?.status).toBe('expired');
+  });
+
   it('does not bring back a reported transaction after the client reported another one during the check', async () => {
     const { id, request } = await startPayment();
     expect((await token({ payment_id: id, payment_evidence: OTHER_SIGNATURE })).status).toBe(402);
     const deadline = services.payments.get(id)!.expiresAt.getTime();
     // The client's second transaction, sent before the deadline, is confirmed.
     rpc.confirmed.set(SIGNATURE, parsedTransactionFor(request, { signature: SIGNATURE, paidAt: new Date(deadline - 30_000) }));
-    clock = new Date(deadline + 3 * 60_000);
+    clock = new Date(deadline + 4 * 60_000);
     const read = rpc.getTransaction.bind(rpc);
     rpc.getTransaction = async (signature, commitment) => {
       if (signature === OTHER_SIGNATURE) {
