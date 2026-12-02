@@ -477,7 +477,12 @@ can apply these steps; any failure means no permission from this record.
    check that the identity it names matches a value in the participant's
    `identity_binding`. Without `identity_binding` this check cannot be made, and only the
    binding of step 5 ties the asset to the record.
-5. Find the live binding whose `manifest_label` is the manifest's label (R16 allows one) and whose `claim_signer`
+5. Use only a reference in the active manifest: the manifest whose hard binding C2PA uses to
+   validate the asset's content (C2PA 2.5 §14.12). A reference in an ingredient's manifest
+   gives no permission for this asset, because C2PA does not evaluate an ingredient's content
+   bindings (§14.11.3.3.1): any signer can name any manifest as an ingredient.
+   A derived asset is covered only through its own manifest and binding (D18).
+   Find the live binding whose `manifest_label` is the manifest's label (R16 allows one) and whose `claim_signer`
    fields match the claim's signing certificate, and that has no `asset_unbound` event. When
    the consumer can read the claim's hard-binding reference or hash the file, it also compares
    `hard_binding` and `asset_digest`.
