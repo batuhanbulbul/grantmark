@@ -42,7 +42,7 @@ describe('verifyTransfer on a recorded devnet transaction', () => {
   });
 
   it('treats a missing transaction as pending, not unpaid', () => {
-    expect(verifyTransfer(null, expected())).toEqual({ ok: false, pending: true, reason: 'transaction not found yet' });
+    expect(verifyTransfer(null, expected())).toEqual({ ok: false, pending: 'not_visible', reason: 'transaction not found yet' });
   });
 
   it.each([
@@ -62,7 +62,7 @@ describe('verifyTransfer on a recorded devnet transaction', () => {
   });
 
   it('treats a missing block time as pending, since the node may not have it yet', () => {
-    expect(verifyTransfer(variant((tx: any) => (tx.blockTime = null)), expected())).toMatchObject({ ok: false, pending: true });
+    expect(verifyTransfer(variant((tx: any) => (tx.blockTime = null)), expected())).toMatchObject({ ok: false, pending: 'no_block_time' });
   });
 
   it('rejects a payment outside the allowed time window', () => {

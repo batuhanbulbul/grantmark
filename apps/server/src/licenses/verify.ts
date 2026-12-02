@@ -82,7 +82,9 @@ export function verifyRoutes(services: VerifyServices, config: Config, now: () =
         notAfter: new Date(Date.parse(commitment.expires_at ?? '') + GRACE_MS),
       });
       if (check.ok) return { ...base, on_chain: 'verified' };
-      return { ...base, on_chain: check.pending === true ? 'not_found' : 'failed', reason: check.reason };
+      // Found without a block time: the node could not show enough to re-check it.
+      const onChain = check.pending === 'not_visible' ? 'not_found' : check.pending === 'no_block_time' ? 'unavailable' : 'failed';
+      return { ...base, on_chain: onChain, reason: check.reason };
     } catch (error) {
       return { ...base, on_chain: 'unavailable', reason: error instanceof Error ? error.message : 'the devnet RPC is unavailable' };
     }

@@ -112,7 +112,7 @@ describe('SolanaUsdcDevnet.recheck (verification from a receipt, without the sto
       notAfter: new Date(payment.expiresAt),
     };
     expect(await provider.recheck(SIGNATURE, expected)).toMatchObject({ ok: true });
-    expect(await provider.recheck(OTHER, expected)).toMatchObject({ ok: false, pending: true });
+    expect(await provider.recheck(OTHER, expected)).toMatchObject({ ok: false, pending: 'not_visible' });
     expect(await provider.recheck('not a signature', expected)).toMatchObject({ ok: false });
   });
 });

@@ -48,7 +48,8 @@ export interface ExpectedPayment {
 
 export type TransferCheck =
   | { readonly ok: true; readonly blockTime: Date; readonly slot: number }
-  | { readonly ok: false; readonly reason: string; readonly pending?: true };
+  /** `pending`: the node does not show the transaction yet, or not its block time yet. */
+  | { readonly ok: false; readonly reason: string; readonly pending?: 'not_visible' | 'no_block_time' };
 
 interface TransferInfo {
   mint?: unknown;
@@ -63,7 +64,7 @@ function transferCheckedInfo(instruction: ParsedInstruction): TransferInfo | und
 }
 
 export function verifyTransfer(tx: ParsedTransaction | null, expected: ExpectedPayment): TransferCheck {
-  if (tx === null) return { ok: false, pending: true, reason: 'transaction not found yet' };
+  if (tx === null) return { ok: false, pending: 'not_visible', reason: 'transaction not found yet' };
   if (tx.meta === null || tx.meta.err !== null) return { ok: false, reason: 'the transaction failed on-chain' };
 
   const { instructions, accountKeys } = tx.transaction.message;
@@ -100,7 +101,7 @@ export function verifyTransfer(tx: ParsedTransaction | null, expected: ExpectedP
   }
 
   // The node may not have the block time yet; the time window can be checked once it does.
-  if (tx.blockTime === null) return { ok: false, pending: true, reason: 'the transaction has no block time yet' };
+  if (tx.blockTime === null) return { ok: false, pending: 'no_block_time', reason: 'the transaction has no block time yet' };
   const blockTime = new Date(tx.blockTime * 1000);
   if (blockTime < expected.notBefore) return { ok: false, reason: 'paid before this payment request was created' };
   if (blockTime > expected.notAfter) return { ok: false, reason: 'paid after this payment request expired' };

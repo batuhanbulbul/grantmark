@@ -165,6 +165,13 @@ describe('POST /v1/verify', () => {
     expect(result.verdict.warnings.join(' ')).toMatch(/payment/i);
   });
 
+  it('reports a payment it found without a block time as not re-checked, rather than missing', async () => {
+    const { output } = await stamped(await paidLicense());
+    rpc.finalized.set(SIGNATURE, { ...rpc.finalized.get(SIGNATURE)!, blockTime: null });
+    const result = await json(await verify(output));
+    expect(result.payment).toMatchObject({ on_chain: 'unavailable', reason: expect.stringMatching(/block time/) });
+  });
+
   it('verifies a sidecar manifest against the unchanged image', async () => {
     const { original, output } = await stamped(await freeLicense(), 'sidecar');
     const result = await json(await verify(original, output));
