@@ -38,7 +38,7 @@ class FakeRpc implements SolanaRpc {
   async getGenesisHash() {
     return DEVNET_GENESIS_HASH;
   }
-  async getSignaturesForAddress() {
+  async getSignaturesForAddress(_account: string, _limit: number): Promise<readonly SignatureInfo[]> {
     return this.history;
   }
 }
@@ -405,6 +405,22 @@ describe('payment poller (fallback when the client never reports the signature)'
     expect(await services.paymentService.poll()).toBe(1);
     expect(scans).toBe(1);
     expect(services.payments.get(last.id)?.status).toBe('succeeded');
+  });
+
+  it('reads each payee account once per pass when open payments go to several rights holders', async () => {
+    const a = await startPayment();
+    await startPayment();
+    const c = await startPayment();
+    // c pays another rights holder's account.
+    const elsewhere = { ...c.request, splits: c.request.splits.map((s, i) => (i === 0 ? { ...s, tokenAccount: OPERATOR } : s)) };
+    services.payments.update(c.id, { request: elsewhere });
+    const accounts: string[] = [];
+    rpc.getSignaturesForAddress = async (account: string) => {
+      accounts.push(account);
+      return [];
+    };
+    await services.paymentService.poll();
+    expect(accounts.sort()).toEqual([a.request.splits[0]!.tokenAccount, OPERATOR].sort());
   });
 
   it('expires nothing while the recent transactions of the payee account cannot be read', async () => {
