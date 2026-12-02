@@ -40,13 +40,56 @@ async function secretMatches(secret: string, stored: string): Promise<boolean> {
 /** Checked against when the client is unknown, so both cases take the same time. */
 let dummyHash: string | undefined;
 
+/** Refused when too many secret checks are already waiting; the caller answers 503. */
+export class ClientChecksBusy extends Error {
+  constructor() {
+    super('too many client authentications are waiting');
+  }
+}
+
+/**
+ * At most `running` secret checks at once and `waiting` queued. libuv's pool has four threads,
+ * shared with WebCrypto (token signing and checks), DNS and files, so a flood of wrong secrets
+ * must not take all of them.
+ */
+class CheckQueue {
+  private readonly running: number;
+  private readonly waiting: number;
+  private active = 0;
+  private readonly queue: (() => void)[] = [];
+
+  constructor(limits: { running: number; waiting: number }) {
+    this.running = limits.running;
+    this.waiting = limits.waiting;
+  }
+
+  async run<T>(task: () => Promise<T>): Promise<T> {
+    if (this.active < this.running) {
+      this.active++;
+    } else {
+      if (this.queue.length >= this.waiting) throw new ClientChecksBusy();
+      // The finishing check hands its place over, so `active` stays as it is.
+      await new Promise<void>((resolve) => this.queue.push(resolve));
+    }
+    try {
+      return await task();
+    } finally {
+      const next = this.queue.shift();
+      if (next === undefined) this.active--;
+      else next();
+    }
+  }
+}
+
 export class ClientStore {
   private readonly db: DatabaseSync;
   private readonly now: () => Date;
+  private readonly checks: CheckQueue;
 
-  constructor(db: DatabaseSync, now: () => Date = () => new Date()) {
+  constructor(db: DatabaseSync, now: () => Date = () => new Date(), limits = { running: 2, waiting: 64 }) {
     this.db = db;
     this.now = now;
+    this.checks = new CheckQueue(limits);
   }
 
   /** Registers a client. The secret is returned once and only its hash is kept. */
@@ -66,12 +109,14 @@ export class ClientStore {
     return row && { clientId: row.client_id, name: row.name };
   }
 
+  /** The client, if the secret matches; throws ClientChecksBusy when too many checks wait. */
   async verify(clientId: string, secret: string): Promise<Client | undefined> {
     const row = this.db.prepare('SELECT client_id, name, secret_hash FROM clients WHERE client_id = ?').get(clientId) as
       | { client_id: string; name: string; secret_hash: string }
       | undefined;
     dummyHash ??= hashSecret('unknown client');
-    const matches = await secretMatches(secret, row?.secret_hash ?? dummyHash);
+    const stored = row?.secret_hash ?? dummyHash;
+    const matches = await this.checks.run(() => secretMatches(secret, stored));
     return row !== undefined && matches ? { clientId: row.client_id, name: row.name } : undefined;
   }
 }

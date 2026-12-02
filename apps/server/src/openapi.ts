@@ -15,6 +15,8 @@ const form = (properties: Record<string, object>, required: string[]) => ({
   content: { 'application/x-www-form-urlencoded': { schema: { type: 'object', properties, required } } },
 });
 const text = { type: 'string' };
+/** Client authentication waits behind a short queue of secret checks; past it, 503. */
+const authBusy = error('Too many client authentications are waiting; see Retry-After');
 const id = (name: string, description: string) => ({ name, in: 'path', required: true, description, schema: text });
 
 export function openApiDocument(config: Config) {
@@ -77,6 +79,7 @@ export function openApiDocument(config: Config) {
           401: error('invalid_client'),
           402: error('payment_required, with a payment object'),
           403: error('invalid_license with reason_code (minor_protection, not_operative, not_permitted, …)'),
+          503: authBusy,
         },
       },
     },
@@ -86,7 +89,7 @@ export function openApiDocument(config: Config) {
         summary: 'Validate a License token for a resource (RSL 1.0 §5.5), re-checking the declaration for new uses',
         security: [{ basicAuth: [] }],
         requestBody: form({ token: text, resource: text }, ['token', 'resource']),
-        responses: { 200: json('Introspection response'), 400: error('invalid_request'), 401: error('invalid_client') },
+        responses: { 200: json('Introspection response'), 400: error('invalid_request'), 401: error('invalid_client'), 503: authBusy },
       },
     },
     '/olp/key': {
@@ -94,7 +97,7 @@ export function openApiDocument(config: Config) {
         tags: ['OLP-HCS license server'],
         summary: 'Not supported: Grantmark holds no Encrypted Media Standard keys (RSL 1.0 §5.6)',
         security: [{ basicAuth: [] }],
-        responses: { 400: error('invalid_request'), 401: error('invalid_client') },
+        responses: { 400: error('invalid_request'), 401: error('invalid_client'), 503: authBusy },
       },
     },
     '/.well-known/jwks.json': {
@@ -106,7 +109,7 @@ export function openApiDocument(config: Config) {
         summary: 'Payment status for its client',
         security: [{ basicAuth: [] }],
         parameters: [id('id', 'Payment id (pay_…)')],
-        responses: { 200: json('Payment'), 401: error('invalid_client'), 404: error('Unknown payment') },
+        responses: { 200: json('Payment'), 401: error('invalid_client'), 404: error('Unknown payment'), 503: authBusy },
       },
     },
     '/v1/payments/{id}/transaction': {
@@ -120,6 +123,7 @@ export function openApiDocument(config: Config) {
           401: error('invalid_client'),
           403: error('The license could no longer be issued (reason_code); the payment stays open'),
           404: error('No open payment'),
+          503: authBusy,
         },
       },
     },

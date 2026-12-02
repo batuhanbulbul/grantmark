@@ -1,6 +1,8 @@
+import { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase } from '../src/db';
-import { ClientStore, parseBasicAuth } from '../src/olp/clients';
+import { ClientChecksBusy, ClientStore, parseBasicAuth } from '../src/olp/clients';
+import { clientAuth } from '../src/olp/routes';
 
 let clients: ClientStore;
 beforeEach(() => {
@@ -36,6 +38,30 @@ describe('ClientStore', () => {
       clearInterval(timer);
     }
     expect(ticks).toBeGreaterThan(0);
+  });
+
+  it('runs few secret checks at once and refuses past a short queue, so the thread pool stays usable', async () => {
+    const store = new ClientStore(openDatabase(':memory:'), undefined, { running: 1, waiting: 2 });
+    const { clientId, clientSecret } = store.create('Demo Studio');
+    const results = await Promise.allSettled(Array.from({ length: 5 }, () => store.verify(clientId, clientSecret)));
+    // One check runs and two wait; the rest are refused at once.
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(3);
+    const refused = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+    expect(refused).toHaveLength(2);
+    expect(refused.every((r) => r.reason instanceof ClientChecksBusy)).toBe(true);
+    expect(await store.verify(clientId, clientSecret)).toMatchObject({ clientId });
+  });
+
+  it('answers 503 with Retry-After when the secret checks are busy', async () => {
+    const store = new ClientStore(openDatabase(':memory:'), undefined, { running: 1, waiting: 0 });
+    const { clientId, clientSecret } = store.create('Demo Studio');
+    const app = new Hono().use(clientAuth(store)).get('/', (c) => c.text('ok'));
+    const authorization = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`;
+    const responses = await Promise.all([app.request('/', { headers: { authorization } }), app.request('/', { headers: { authorization } })]);
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 503]);
+    const busy = responses.find((r) => r.status === 503)!;
+    expect(busy.headers.get('retry-after')).toBe('1');
+    expect(await busy.json()).toMatchObject({ error: 'temporarily_unavailable' });
   });
 
   it('never stores the secret itself', () => {

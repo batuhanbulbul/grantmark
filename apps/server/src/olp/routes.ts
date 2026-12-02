@@ -12,7 +12,7 @@ import { apiError } from '../http';
 import { paymentBody } from '../payments/body';
 import type { PaymentService, SettleOutcome } from '../payments/service';
 import type { StoredPayment } from '../payments/store';
-import { parseBasicAuth, type Client, type ClientStore } from './clients';
+import { ClientChecksBusy, parseBasicAuth, type Client, type ClientStore } from './clients';
 import type { KeyStore } from './keys';
 import type { LicenseStore } from './licenses';
 import type { LicenseService, TokenForm, TokenIssued } from './service';
@@ -26,7 +26,13 @@ const MAX_REQUEST_BYTES = 1_048_576;
 export function clientAuth(clients: ClientStore): MiddlewareHandler<ClientEnv> {
   return async (c, next) => {
     const credentials = parseBasicAuth(c.req.header('authorization'));
-    const client = credentials && (await clients.verify(credentials.clientId, credentials.secret));
+    let client: Client | undefined;
+    try {
+      client = credentials && (await clients.verify(credentials.clientId, credentials.secret));
+    } catch (error) {
+      if (!(error instanceof ClientChecksBusy)) throw error;
+      return apiError(c, 503, 'temporarily_unavailable', 'too many client authentications are waiting; try again shortly', {}, { 'retry-after': '1' });
+    }
     if (client === undefined) {
       return apiError(c, 401, 'invalid_client', 'Client authentication failed.', {}, {
         'www-authenticate': 'Basic realm="grantmark-olp", charset="UTF-8"',
