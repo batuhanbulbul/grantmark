@@ -16,6 +16,15 @@ describe('KeyStore', () => {
     expect(first.keys[0]?.kid).toMatch(/^[\w-]{43}$/);
   });
 
+  it('tries to load the key again after a failed attempt, instead of remembering the failure', async () => {
+    const db = openDatabase(':memory:');
+    const store = new KeyStore(db, ISSUER);
+    db.exec('ALTER TABLE signing_keys RENAME TO signing_keys_away');
+    await expect(store.jwks()).rejects.toThrow();
+    db.exec('ALTER TABLE signing_keys_away RENAME TO signing_keys');
+    await expect(store.jwks()).resolves.toMatchObject({ keys: [{ alg: 'ES256' }] });
+  });
+
   it('publishes only the public key', async () => {
     const { keys } = await new KeyStore(openDatabase(':memory:'), ISSUER).jwks();
     expect(keys[0]).not.toHaveProperty('d');

@@ -106,8 +106,15 @@ export class SolanaUsdcDevnet implements PaymentProvider<SolanaPaymentRequest> {
     this.nonce = nonce;
   }
 
+  /**
+   * Checks once that the RPC serves devnet. Another cluster stays refused; a failed request is
+   * forgotten, so the next call asks again instead of failing until restart.
+   */
   private ensureDevnet(): Promise<void> {
-    this.devnetChecked ??= this.rpc.getGenesisHash().then(assertDevnetGenesis);
+    this.devnetChecked ??= this.rpc.getGenesisHash().then(assertDevnetGenesis, (error: unknown) => {
+      this.devnetChecked = undefined;
+      throw error;
+    });
     return this.devnetChecked;
   }
 

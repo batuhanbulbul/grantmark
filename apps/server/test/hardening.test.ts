@@ -72,6 +72,16 @@ describe('when devnet is unreachable', () => {
     expect(services.payments.get(payment.id)?.status).toBe('requires_payment');
   });
 
+  it('takes payments again once devnet is back after the first check failed', async () => {
+    const { app, rpc } = setup();
+    rpc.down = true;
+    expect((await demo(app, { hcrn: MIRA, license: 1, scope: 'image', payer: PAYER })).status).toBe(503);
+    rpc.down = false;
+    const response = await demo(app, { hcrn: MIRA, license: 1, scope: 'image', payer: PAYER });
+    expect(response.status).toBe(402);
+    expect(((await response.json()) as { payment: { id?: string } }).payment.id).toMatch(/^pay_/);
+  });
+
   it('lets the poller carry on', async () => {
     const { app, rpc, services } = setup();
     await demo(app, { hcrn: MIRA, license: 1, scope: 'image', payer: PAYER });

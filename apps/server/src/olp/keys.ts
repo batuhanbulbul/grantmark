@@ -43,8 +43,12 @@ export class KeyStore {
     this.now = now;
   }
 
+  /** Loads or creates the key once; a failed attempt is forgotten so the next call tries again. */
   private signingKey(): Promise<SigningKey> {
-    this.key ??= this.loadOrCreate();
+    this.key ??= this.loadOrCreate().catch((error: unknown) => {
+      this.key = undefined;
+      throw error;
+    });
     return this.key;
   }
 

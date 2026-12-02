@@ -89,6 +89,33 @@ describe('SolanaUsdcDevnet.createPaymentRequest', () => {
     rpc.getGenesisHash = async () => '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
     await expect(new SolanaUsdcDevnet(rpc).createPaymentRequest(input())).rejects.toThrow(/devnet/);
   });
+
+  it('keeps refusing another cluster without asking again', async () => {
+    const rpc = new FakeRpc();
+    let asked = 0;
+    rpc.getGenesisHash = async () => {
+      asked++;
+      return '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
+    };
+    const provider = new SolanaUsdcDevnet(rpc);
+    await expect(provider.createPaymentRequest(input())).rejects.toThrow(/devnet/);
+    await expect(provider.createPaymentRequest(input())).rejects.toThrow(/devnet/);
+    expect(asked).toBe(1);
+  });
+
+  it('checks the cluster again after the RPC failed, instead of remembering the failure', async () => {
+    const rpc = new FakeRpc();
+    let calls = 0;
+    rpc.getGenesisHash = async () => {
+      calls++;
+      if (calls === 1) throw new Error('429 Too Many Requests');
+      return DEVNET_GENESIS_HASH;
+    };
+    const provider = new SolanaUsdcDevnet(rpc);
+    await expect(provider.createPaymentRequest(input())).rejects.toThrow(/429/);
+    await expect(provider.createPaymentRequest(input())).resolves.toMatchObject({ provider: 'solana-usdc-devnet' });
+    expect(calls).toBe(2);
+  });
 });
 
 describe('SolanaUsdcDevnet.verifyPayment', () => {
