@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { base58 } from '../src/base58';
-import { decisionLabel, formatAmount, shortHash, usageLabel, verdictLabel } from '../src/format';
+import { decisionLabel, formatAmount, shortHash, usageLabel, verdictLabel, verdictTone } from '../src/format';
 
 describe('base58', () => {
   it.each([
@@ -28,6 +28,8 @@ describe('labels', () => {
     expect(verdictLabel('tampered')).toBe('Changed after stamping');
     expect(verdictLabel('no_credentials')).toBe('No Content Credentials');
     expect(verdictLabel('unknown_authority')).toBe('Unknown consent authority');
+    expect(verdictLabel('not_registered')).toBe('Not stamped under this license');
+    expect(verdictTone('not_registered')).toBe('bad');
   });
 
   it('names usage tokens', () => {

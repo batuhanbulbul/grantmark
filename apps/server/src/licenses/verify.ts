@@ -25,7 +25,8 @@ export type VerdictStatus =
   | 'tampered'
   | 'no_credentials'
   | 'unknown_authority'
-  | 'unknown_license';
+  | 'unknown_license'
+  | 'not_registered';
 
 interface VerifyServices extends RecordServices {
   readonly keys: KeyStore;
@@ -134,7 +135,11 @@ export function verifyRoutes(services: VerifyServices, config: Config, now: () =
     else if (reference === undefined) {
       verdict = { status: 'unknown_authority', summary: 'The Content Credentials point to a consent authority other than this Grantmark server, so it cannot vouch for them.' };
     } else if (record === null) verdict = { status: 'unknown_license', summary: 'The referenced license does not exist on this server.' };
-    else verdict = verdictFor(record);
+    // The manifest only claims a license: anyone can sign with the test PKI and copy a public
+    // receipt. The asset register records what this server stamped, so it decides.
+    else if (!registeredUnder.includes(record.license_id)) {
+      verdict = { status: 'not_registered', summary: `This image was not stamped under license ${record.license_id} by this server, so the license does not cover it.` };
+    } else verdict = verdictFor(record);
 
     return c.json({
       verdict: { ...verdict, warnings: warnings(manifest, receipt, payment) },

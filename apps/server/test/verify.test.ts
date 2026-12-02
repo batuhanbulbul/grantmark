@@ -221,6 +221,42 @@ describe('POST /v1/verify', () => {
     const result = await json(await verify(forged.image));
     expect(result.receipt).toMatchObject({ present: true, valid: false });
     expect(result.verdict.warnings.join(' ')).toMatch(/receipt/i);
+    expect(result.verdict.status).toBe('not_registered');
+  });
+
+  it('does not call an image licensed that this server never stamped, even with a genuine receipt', async () => {
+    // Anyone can sign with the public test PKI and copy a license's public receipt into a
+    // manifest that points at the license. Only the asset register says what was stamped.
+    const license = await paidLicense();
+    const { receipt } = await json(await app.request(`/v1/licenses/${license.id}/receipt`));
+    const foreign = await new Stamper(PKI).stamp({
+      image: placeholderPng(32, 32, 10),
+      mimeType: 'image/png',
+      licenseUrl: `${BASE}/v1/licenses/${license.id}`,
+      receipt: String(receipt),
+    });
+    const result = await json(await verify(foreign.image));
+    expect(result).toMatchObject({
+      verdict: { status: 'not_registered' },
+      manifest: { trusted: true },
+      asset: { registered: false, licenses: [] },
+      receipt: { valid: true, matches_license: true },
+      payment: { on_chain: 'verified' },
+    });
+    expect(result.verdict.summary).toMatch(/not stamped/);
+  });
+
+  it('does not count an image stamped under one license as stamped under another', async () => {
+    const first = await freeLicense();
+    const second = await freeLicense();
+    const { output } = await stamped(first);
+    const relabelled = await new Stamper(PKI).stamp({
+      image: placeholderPng(64, 48, 5),
+      mimeType: 'image/png',
+      licenseUrl: `${BASE}/v1/licenses/${second.id}`,
+    });
+    expect((await json(await verify(output))).verdict.status).toBe('licensed');
+    expect((await json(await verify(relabelled.image))).verdict.status).toBe('not_registered');
   });
 
   it('does not confirm a payment whose receipt terms do not hash to the on-chain memo', async () => {

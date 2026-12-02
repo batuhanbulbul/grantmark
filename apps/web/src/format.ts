@@ -8,7 +8,8 @@ export type VerdictStatus =
   | 'tampered'
   | 'no_credentials'
   | 'unknown_authority'
-  | 'unknown_license';
+  | 'unknown_license'
+  | 'not_registered';
 
 export type Tone = 'good' | 'warn' | 'bad' | 'neutral';
 
@@ -36,13 +37,14 @@ export function verdictLabel(status: VerdictStatus): string {
     no_credentials: 'No Content Credentials',
     unknown_authority: 'Unknown consent authority',
     unknown_license: 'Unknown license',
+    not_registered: 'Not stamped under this license',
   }[status];
 }
 
 export function verdictTone(status: VerdictStatus): Tone {
   if (status === 'licensed') return 'good';
   if (status === 'licensed_before_change' || status === 'expired') return 'warn';
-  if (status === 'tampered' || status === 'revoked') return 'bad';
+  if (status === 'tampered' || status === 'revoked' || status === 'not_registered') return 'bad';
   return 'neutral';
 }
 
