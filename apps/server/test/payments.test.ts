@@ -294,6 +294,35 @@ describe('payment storage', () => {
     expect(services.payments.get(b.id)).toMatchObject({ status: 'succeeded', externalRef: OTHER_SIGNATURE });
   });
 
+  it('does not replace the transaction a client reported with one the poller found', async () => {
+    const b = await startPayment();
+    const own = parsedTransactionFor(b.request, { signature: OTHER_SIGNATURE, paidAt: new Date(clock.getTime() + 5_000) });
+    rpc.confirmed.set(OTHER_SIGNATURE, own);
+    expect((await json(await token({ payment_id: b.id, payment_evidence: OTHER_SIGNATURE }))).payment).toMatchObject({ status: 'processing' });
+
+    // The poller finds another transaction with b's memo, but devnet fails while it is checked.
+    payOnChain(b.request);
+    rpc.history = [{ signature: SIGNATURE, err: null, memo: `[47] ${b.request.memo}`, blockTime: null }];
+    let reads = 0;
+    const read = rpc.getTransaction.bind(rpc);
+    rpc.getTransaction = async (signature, commitment) => {
+      reads++;
+      if (reads === 2) throw new Error('fetch failed');
+      return read(signature, commitment);
+    };
+    expect(await services.paymentService.poll()).toBe(0);
+    expect(services.payments.get(b.id)).toMatchObject({ status: 'processing', reportedSignature: OTHER_SIGNATURE });
+  });
+
+  it('forgets a reported transaction only while it is still the reported one', async () => {
+    const { id } = await startPayment();
+    services.payments.update(id, { reportedSignature: OTHER_SIGNATURE });
+    services.payments.forgetReported(id, SIGNATURE);
+    expect(services.payments.get(id)?.reportedSignature).toBe(OTHER_SIGNATURE);
+    services.payments.forgetReported(id, OTHER_SIGNATURE);
+    expect(services.payments.get(id)?.reportedSignature).toBeUndefined();
+  });
+
   it('closes a second payment for a license request that another payment already paid', async () => {
     const a = await startPayment();
     const request = services.licenses.request(a.request.licenseRequestId)!;
