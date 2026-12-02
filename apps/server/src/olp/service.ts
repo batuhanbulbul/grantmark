@@ -195,9 +195,6 @@ export class LicenseService {
     const loaded = this.load(hcrn);
     if (isRefusal(loaded)) return loaded;
     const { declaration } = loaded;
-    if (declaration.server !== undefined && declaration.server !== this.config.licenseServerUrl) {
-      return refuse(400, 'invalid_resource', `${hcrn} names another license server: ${declaration.server}`);
-    }
     if (declaration.subjectId === undefined) {
       return refuse(400, 'invalid_resource', 'Default Declarations cover a class of subjects and are not licensed here');
     }
@@ -378,6 +375,11 @@ export class LicenseService {
     return { kind: 'token', accessToken, expiresIn, license, excludedScope: excluded };
   }
 
+  /**
+   * The current declaration, as every path reads it: a token request, issuing after payment,
+   * a refresh, introspection and stamping. A declaration that names another license server
+   * (HCS §3.1.10) is licensed there, so none of them may proceed here.
+   */
   private load(hcrn: string): Loaded | Refusal {
     const stored = this.registry.declaration(hcrn);
     if (stored === undefined) return refuse(400, 'invalid_resource', `${hcrn} is not managed by this license server`);
@@ -385,6 +387,9 @@ export class LicenseService {
     const declaration = parsed.ok ? checkDocument(parsed.document)[0]?.declaration : undefined;
     if (!parsed.ok || declaration === undefined) {
       return refuse(403, 'invalid_license', `the declaration for ${hcrn} does not conform to HCS`, 'not_operative');
+    }
+    if (declaration.server !== undefined && declaration.server !== this.config.licenseServerUrl) {
+      return refuse(400, 'invalid_resource', `${hcrn} names another license server: ${declaration.server}`);
     }
     return { hcrn, stored, right: parsed.document.rights[0]!, declaration };
   }

@@ -373,6 +373,22 @@ describe('POST /olp/introspect (RSL §5.5)', () => {
     expect(String(body.reason)).toMatch(/withdrawn/);
   });
 
+  it('is not permitted for new uses, and gives no new token, once the declaration names another license server', async () => {
+    const issued = await json(await token({ license: FREE_LICENSE, resource: FREE_HCRN }));
+    clock = new Date('2026-10-02T12:00:00Z');
+    const current = new TextDecoder().decode(services.registry.declaration(FREE_HCRN)!.content);
+    services.registry.publish(current.replace(`server="${config.licenseServerUrl}"`, 'server="https://other-license-server.example/olp"'));
+    clock = new Date('2026-10-03T12:00:00Z');
+    const body = await json(await post('/olp/introspect', { token: String(issued.access_token), resource: FREE_HCRN }));
+    expect(body).toMatchObject({ active: true, permitted: false });
+    expect(String(body.reason)).toMatch(/another license server/);
+
+    const license = services.licenses.license(String(issued.license_id))!;
+    const again = await services.licensing.issue(license.requestId);
+    expect(again).toMatchObject({ kind: 'error' });
+    expect(services.licensing.recheck(license.requestId)).toMatchObject({ kind: 'error' });
+  });
+
   it('is not permitted for new uses once the licensed offer is no longer in the declaration', async () => {
     const access = await freeToken();
     clock = new Date('2026-10-02T12:00:00Z');
