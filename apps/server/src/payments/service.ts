@@ -215,8 +215,19 @@ export class PaymentService {
       let settled: StoredPayment;
       try {
         settled = this.payments.markSucceeded(payment.id, signature, result.receipt);
-      } catch {
-        return refuse(400, 'invalid_request', 'this transaction has already settled another payment');
+      } catch (error) {
+        // A unique constraint: the transaction settled another payment, or another payment
+        // already paid this license request. Either way this payment cannot succeed, so it is
+        // closed; left open, the poller would find the same transaction on every pass.
+        const other = this.payments.settledBy(payment.provider, signature);
+        const reason =
+          other !== undefined && other.id !== payment.id
+            ? 'this transaction has already settled another payment'
+            : this.payments.succeededForRequest(payment.licenseRequestId) !== undefined
+              ? 'another payment has already paid for this license request'
+              : undefined;
+        if (reason === undefined) throw error;
+        return { ...refuse(400, 'invalid_request', reason), payment: this.payments.update(payment.id, { status: 'failed', reportedSignature: signature, reason }) };
       }
       return this.issue(settled);
     }

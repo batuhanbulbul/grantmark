@@ -232,6 +232,28 @@ describe('payment storage', () => {
     expect(() => services.payments.markSucceeded(b.id, SIGNATURE, { ...receipt, paymentId: b.id })).toThrow();
   });
 
+  it('closes a payment whose transaction already settled another one, so the poller stops re-checking it', async () => {
+    const a = await startPayment();
+    const b = await startPayment();
+    // One transaction that carries the memos of both payments: it can settle only one of them.
+    const tx = payOnChain(a.request);
+    const memo = tx.transaction.message.instructions.find((ix) => ix.parsed === a.request.memo)!;
+    const both = {
+      ...tx,
+      transaction: { ...tx.transaction, message: { ...tx.transaction.message, instructions: [...tx.transaction.message.instructions, { ...memo, parsed: b.request.memo }] } },
+    };
+    rpc.finalized.set(SIGNATURE, both);
+    rpc.confirmed.set(SIGNATURE, both);
+    expect((await token({ payment_id: a.id, payment_evidence: SIGNATURE })).status).toBe(200);
+
+    const response = await token({ payment_id: b.id, payment_evidence: SIGNATURE });
+    expect(response.status).toBe(400);
+    expect((await json(response)).error_description).toMatch(/already settled another payment/);
+    expect(services.payments.get(b.id)).toMatchObject({ status: 'failed' });
+    expect(services.payments.get(b.id)?.reason).toMatch(/already settled another payment/);
+    expect(services.payments.open().map((p) => p.id)).not.toContain(b.id);
+  });
+
   it('never moves a succeeded payment to another status or transaction', async () => {
     const { id, request } = await startPayment();
     const receipt = { provider: 'solana-usdc-devnet' as const, paymentId: id, externalRef: SIGNATURE, amount: request.amount, paidAt: clock.toISOString(), finality: 'finalized' as const, testMode: true as const };
