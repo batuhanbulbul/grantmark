@@ -3,9 +3,13 @@
  * `client_id` and `client_secret` issued by the operator. Secrets are stored as scrypt hashes.
  */
 
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { randomBytes, scrypt, scryptSync, timingSafeEqual, type ScryptOptions } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { newId } from '../ids';
+
+/** scrypt on libuv's thread pool: a check takes tens of milliseconds and must not hold the event loop. */
+const scryptAsync = (secret: string, salt: Buffer, length: number, options: ScryptOptions) =>
+  new Promise<Buffer>((resolve, reject) => scrypt(secret, salt, length, options, (error, key) => (error ? reject(error) : resolve(key))));
 
 export interface Client {
   readonly clientId: string;
@@ -21,11 +25,11 @@ function hashSecret(secret: string): string {
   return `scrypt$${SCRYPT.N}$${SCRYPT.r}$${SCRYPT.p}$${salt.toString('base64url')}$${hash.toString('base64url')}`;
 }
 
-function secretMatches(secret: string, stored: string): boolean {
+async function secretMatches(secret: string, stored: string): Promise<boolean> {
   const [scheme, n, r, p, salt, hash] = stored.split('$');
   if (scheme !== 'scrypt' || salt === undefined || hash === undefined) return false;
   const expected = Buffer.from(hash, 'base64url');
-  const actual = scryptSync(secret, Buffer.from(salt, 'base64url'), expected.length, {
+  const actual = await scryptAsync(secret, Buffer.from(salt, 'base64url'), expected.length, {
     N: Number(n),
     r: Number(r),
     p: Number(p),
@@ -62,12 +66,12 @@ export class ClientStore {
     return row && { clientId: row.client_id, name: row.name };
   }
 
-  verify(clientId: string, secret: string): Client | undefined {
+  async verify(clientId: string, secret: string): Promise<Client | undefined> {
     const row = this.db.prepare('SELECT client_id, name, secret_hash FROM clients WHERE client_id = ?').get(clientId) as
       | { client_id: string; name: string; secret_hash: string }
       | undefined;
     dummyHash ??= hashSecret('unknown client');
-    const matches = secretMatches(secret, row?.secret_hash ?? dummyHash);
+    const matches = await secretMatches(secret, row?.secret_hash ?? dummyHash);
     return row !== undefined && matches ? { clientId: row.client_id, name: row.name } : undefined;
   }
 }

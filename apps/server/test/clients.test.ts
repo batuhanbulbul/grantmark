@@ -8,22 +8,34 @@ beforeEach(() => {
 });
 
 describe('ClientStore', () => {
-  it('creates a client with a random secret and verifies it', () => {
+  it('creates a client with a random secret and verifies it', async () => {
     const { clientId, clientSecret } = clients.create('Demo Studio');
     expect(clientId).toMatch(/^cli_/);
     expect(clientSecret.length).toBeGreaterThanOrEqual(40);
-    expect(clients.verify(clientId, clientSecret)).toEqual({ clientId, name: 'Demo Studio' });
+    expect(await clients.verify(clientId, clientSecret)).toEqual({ clientId, name: 'Demo Studio' });
   });
 
-  it('accepts a chosen id and secret', () => {
+  it('accepts a chosen id and secret', async () => {
     clients.create('Demo Studio', { clientId: 'demo-studio', secret: 'a-chosen-secret-value' });
-    expect(clients.verify('demo-studio', 'a-chosen-secret-value')?.clientId).toBe('demo-studio');
+    expect((await clients.verify('demo-studio', 'a-chosen-secret-value'))?.clientId).toBe('demo-studio');
   });
 
-  it('rejects a wrong secret or an unknown client', () => {
+  it('rejects a wrong secret or an unknown client', async () => {
     const { clientId } = clients.create('Demo Studio');
-    expect(clients.verify(clientId, 'wrong')).toBeUndefined();
-    expect(clients.verify('cli_unknown', 'anything')).toBeUndefined();
+    expect(await clients.verify(clientId, 'wrong')).toBeUndefined();
+    expect(await clients.verify('cli_unknown', 'anything')).toBeUndefined();
+  });
+
+  it('checks secrets off the event loop, so other requests are served meanwhile', async () => {
+    const { clientId } = clients.create('Demo Studio');
+    let ticks = 0;
+    const timer = setInterval(() => ticks++, 1);
+    try {
+      await Promise.all(Array.from({ length: 4 }, () => clients.verify(clientId, 'wrong')));
+    } finally {
+      clearInterval(timer);
+    }
+    expect(ticks).toBeGreaterThan(0);
   });
 
   it('never stores the secret itself', () => {

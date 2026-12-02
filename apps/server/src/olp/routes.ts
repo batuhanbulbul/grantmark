@@ -26,7 +26,7 @@ const MAX_REQUEST_BYTES = 1_048_576;
 export function clientAuth(clients: ClientStore): MiddlewareHandler<ClientEnv> {
   return async (c, next) => {
     const credentials = parseBasicAuth(c.req.header('authorization'));
-    const client = credentials && clients.verify(credentials.clientId, credentials.secret);
+    const client = credentials && (await clients.verify(credentials.clientId, credentials.secret));
     if (client === undefined) {
       return apiError(c, 401, 'invalid_client', 'Client authentication failed.', {}, {
         'www-authenticate': 'Basic realm="grantmark-olp", charset="UTF-8"',
