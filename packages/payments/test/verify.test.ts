@@ -61,6 +61,10 @@ describe('verifyTransfer on a recorded devnet transaction', () => {
     expect(reason(variant(change))).toMatch(message);
   });
 
+  it('treats a missing block time as pending, since the node may not have it yet', () => {
+    expect(verifyTransfer(variant((tx: any) => (tx.blockTime = null)), expected())).toMatchObject({ ok: false, pending: true });
+  });
+
   it('rejects a payment outside the allowed time window', () => {
     expect(reason(RECORDED, { notAfter: new Date(BLOCK_TIME.getTime() - 1000) })).toMatch(/after/);
     expect(reason(RECORDED, { notBefore: new Date(BLOCK_TIME.getTime() + 1000) })).toMatch(/before/);

@@ -99,7 +99,8 @@ export function verifyTransfer(tx: ParsedTransaction | null, expected: ExpectedP
     }
   }
 
-  if (tx.blockTime === null) return { ok: false, reason: 'the transaction has no block time yet' };
+  // The node may not have the block time yet; the time window can be checked once it does.
+  if (tx.blockTime === null) return { ok: false, pending: true, reason: 'the transaction has no block time yet' };
   const blockTime = new Date(tx.blockTime * 1000);
   if (blockTime < expected.notBefore) return { ok: false, reason: 'paid before this payment request was created' };
   if (blockTime > expected.notAfter) return { ok: false, reason: 'paid after this payment request expired' };

@@ -151,6 +151,20 @@ describe('SolanaUsdcDevnet.verifyPayment', () => {
     });
   });
 
+  it('reports processing, not failed, for a finalized transaction without a block time yet', async () => {
+    const rpc = new FakeRpc();
+    const noTime = { ...RECORDED, blockTime: null };
+    rpc.transactions.set(SIGNATURE, { finalized: noTime, confirmed: noTime });
+    const result = await new SolanaUsdcDevnet(rpc).verifyPayment(await recordedRequest(rpc), { signature: SIGNATURE });
+    expect(result).toMatchObject({ status: 'processing' });
+    expect(result.reason).toMatch(/block time/);
+
+    const confirmedOnly = new FakeRpc();
+    confirmedOnly.transactions.set(SIGNATURE, { confirmed: noTime });
+    const early = await new SolanaUsdcDevnet(confirmedOnly).verifyPayment(await recordedRequest(confirmedOnly), { signature: SIGNATURE });
+    expect(early).toMatchObject({ status: 'processing' });
+  });
+
   it('reports processing while only confirmed', async () => {
     const rpc = new FakeRpc();
     rpc.transactions.set(SIGNATURE, { confirmed: RECORDED });

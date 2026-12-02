@@ -236,7 +236,7 @@ export class SolanaUsdcDevnet implements PaymentProvider<SolanaPaymentRequest> {
     const finalized = await this.rpc.getTransaction(signature, 'finalized');
     if (finalized !== null) {
       const check = verifyTransfer(finalized, expected);
-      if (!check.ok) return { status: 'failed', reason: check.reason };
+      if (!check.ok) return { status: check.pending === true ? 'processing' : 'failed', reason: check.reason };
       return {
         status: 'succeeded',
         receipt: {
@@ -254,9 +254,8 @@ export class SolanaUsdcDevnet implements PaymentProvider<SolanaPaymentRequest> {
     const confirmed = await this.rpc.getTransaction(signature, 'confirmed');
     if (confirmed === null) return { status: 'requires_payment', reason: 'the transaction is not visible yet' };
     const check = verifyTransfer(confirmed, expected);
-    return check.ok
-      ? { status: 'processing', reason: 'confirmed; waiting for finalized commitment' }
-      : { status: 'failed', reason: check.reason };
+    if (check.ok) return { status: 'processing', reason: 'confirmed; waiting for finalized commitment' };
+    return { status: check.pending === true ? 'processing' : 'failed', reason: check.reason };
   }
 }
 
