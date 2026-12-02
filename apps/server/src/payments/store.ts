@@ -114,10 +114,13 @@ export class PaymentStore {
     return (this.db.prepare("SELECT * FROM payments WHERE status IN ('requires_payment', 'processing') ORDER BY created_at").all() as Row[]).map(toPayment);
   }
 
-  /** Changes an unsettled payment; a succeeded payment is final and stays as it is. */
+  /**
+   * Changes an unsettled payment; a succeeded payment is final and stays as it is. A
+   * `reportedSignature` of null forgets the reported transaction; undefined keeps it.
+   */
   update(
     id: string,
-    change: { status?: PaymentStatus; reportedSignature?: string | undefined; reason?: string | undefined; request?: SolanaPaymentRequest },
+    change: { status?: PaymentStatus; reportedSignature?: string | null | undefined; reason?: string | undefined; request?: SolanaPaymentRequest },
   ): StoredPayment {
     const current = this.get(id);
     if (current === undefined) throw new Error(`unknown payment ${id}`);
@@ -127,7 +130,7 @@ export class PaymentStore {
       )
       .run(
         change.status ?? current.status,
-        change.reportedSignature ?? current.reportedSignature ?? null,
+        change.reportedSignature === null ? null : (change.reportedSignature ?? current.reportedSignature ?? null),
         change.reason ?? null,
         JSON.stringify(change.request ?? current.request),
         this.now().toISOString(),

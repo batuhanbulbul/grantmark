@@ -187,15 +187,21 @@ export class SolanaUsdcDevnet implements PaymentProvider<SolanaPaymentRequest> {
   /**
    * Looks for a finalized transaction that pays this request among the recent transactions of the
    * rights holder's token account, matching the memo first. A fallback for clients that paid but
-   * never reported the signature. Returns the signature, if found.
+   * never reported the signature. Returns the signature, if found. `skip` passes over
+   * transactions the caller knows cannot settle this request, e.g. one that settled another
+   * payment: a transaction may carry several memos.
    */
-  async findPayment(request: SolanaPaymentRequest, limit = 25): Promise<string | undefined> {
+  async findPayment(
+    request: SolanaPaymentRequest,
+    options: { readonly limit?: number; readonly skip?: (signature: string) => boolean } = {},
+  ): Promise<string | undefined> {
     await this.ensureDevnet();
     const account = request.splits[0]?.tokenAccount;
     if (account === undefined) return undefined;
     const expected = this.expected(request);
-    for (const entry of await this.rpc.getSignaturesForAddress(account, limit)) {
+    for (const entry of await this.rpc.getSignaturesForAddress(account, options.limit ?? 25)) {
       if (entry.err !== null || entry.memo === null || !entry.memo.includes(request.memo)) continue;
+      if (options.skip?.(entry.signature) === true) continue;
       const tx = await this.rpc.getTransaction(entry.signature, 'finalized');
       if (verifyTransfer(tx, expected).ok) return entry.signature;
     }

@@ -177,10 +177,19 @@ export class PaymentService {
     }
   }
 
+  /** Whether a transaction already settled a payment other than this one. */
+  private settledElsewhere(payment: StoredPayment, signature: string): boolean {
+    const other = this.payments.settledBy(payment.provider, signature);
+    return other !== undefined && other.id !== payment.id;
+  }
+
   private async pollOne(payment: StoredPayment): Promise<boolean> {
     // The memo finds the payment whichever transaction carried it: a wallet may resend a
-    // transaction after the one the client reported was dropped.
-    const found = await this.provider.findPayment(payment.request).catch(() => undefined);
+    // transaction after the one the client reported was dropped. A transaction can carry
+    // several memos, so one that settled another payment is passed over.
+    const found = await this.provider
+      .findPayment(payment.request, { skip: (signature) => this.settledElsewhere(payment, signature) })
+      .catch(() => undefined);
     const signature = found ?? payment.reportedSignature;
     if (signature !== undefined) return (await this.settleStored(payment, signature)).kind === 'token';
     if (this.now().getTime() > payment.expiresAt.getTime() + EXPIRY_GRACE_MS) {
@@ -216,18 +225,21 @@ export class PaymentService {
       try {
         settled = this.payments.markSucceeded(payment.id, signature, result.receipt);
       } catch (error) {
-        // A unique constraint: the transaction settled another payment, or another payment
-        // already paid this license request. Either way this payment cannot succeed, so it is
-        // closed; left open, the poller would find the same transaction on every pass.
-        const other = this.payments.settledBy(payment.provider, signature);
-        const reason =
-          other !== undefined && other.id !== payment.id
-            ? 'this transaction has already settled another payment'
-            : this.payments.succeededForRequest(payment.licenseRequestId) !== undefined
-              ? 'another payment has already paid for this license request'
-              : undefined;
-        if (reason === undefined) throw error;
-        return { ...refuse(400, 'invalid_request', reason), payment: this.payments.update(payment.id, { status: 'failed', reportedSignature: signature, reason }) };
+        // A unique constraint. If the transaction settled another payment, this payment may
+        // still be paid by its own transaction: it stays open until it expires, and the
+        // transaction is no longer kept as its reported one, so nothing re-checks it.
+        if (this.settledElsewhere(payment, signature)) {
+          const reason = 'this transaction has already settled another payment';
+          const reportedSignature = payment.reportedSignature === signature ? null : undefined;
+          return { ...refuse(400, 'invalid_request', reason), payment: this.payments.update(payment.id, { reportedSignature, reason }) };
+        }
+        // If another payment already paid the license request, this one can never succeed. Its
+        // own transaction stays on record for a refund.
+        if (this.payments.succeededForRequest(payment.licenseRequestId) !== undefined) {
+          const reason = 'another payment has already paid for this license request';
+          return { ...refuse(400, 'invalid_request', reason), payment: this.payments.update(payment.id, { status: 'failed', reportedSignature: signature, reason }) };
+        }
+        throw error;
       }
       return this.issue(settled);
     }

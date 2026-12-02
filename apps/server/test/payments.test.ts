@@ -91,6 +91,19 @@ function payOnChain(request: SolanaPaymentRequest, options: { underpay?: boolean
   return tx;
 }
 
+/** Adds a second memo to a recorded transaction, as a wallet can, and stores it again. */
+function withSecondMemo(tx: ParsedTransaction, memo: string): ParsedTransaction {
+  const own = tx.transaction.message.instructions.find((ix) => ix.program === 'spl-memo')!;
+  const both = {
+    ...tx,
+    transaction: { ...tx.transaction, message: { ...tx.transaction.message, instructions: [...tx.transaction.message.instructions, { ...own, parsed: memo }] } },
+  };
+  const signature = tx.transaction.signatures[0]!;
+  rpc.confirmed.set(signature, both);
+  rpc.finalized.set(signature, both);
+  return both;
+}
+
 describe('POST /olp/token: payment request (402, Grantmark extension)', () => {
   it('asks for the payer wallet before building a transaction', async () => {
     const response = await token({});
@@ -232,26 +245,82 @@ describe('payment storage', () => {
     expect(() => services.payments.markSucceeded(b.id, SIGNATURE, { ...receipt, paymentId: b.id })).toThrow();
   });
 
-  it('closes a payment whose transaction already settled another one, so the poller stops re-checking it', async () => {
+  it('refuses a transaction that already settled another payment, and stops re-checking it, without failing the payment', async () => {
     const a = await startPayment();
     const b = await startPayment();
     // One transaction that carries the memos of both payments: it can settle only one of them.
-    const tx = payOnChain(a.request);
-    const memo = tx.transaction.message.instructions.find((ix) => ix.parsed === a.request.memo)!;
-    const both = {
-      ...tx,
-      transaction: { ...tx.transaction, message: { ...tx.transaction.message, instructions: [...tx.transaction.message.instructions, { ...memo, parsed: b.request.memo }] } },
-    };
-    rpc.finalized.set(SIGNATURE, both);
-    rpc.confirmed.set(SIGNATURE, both);
+    withSecondMemo(payOnChain(a.request), b.request.memo);
     expect((await token({ payment_id: a.id, payment_evidence: SIGNATURE })).status).toBe(200);
 
     const response = await token({ payment_id: b.id, payment_evidence: SIGNATURE });
     expect(response.status).toBe(400);
     expect((await json(response)).error_description).toMatch(/already settled another payment/);
-    expect(services.payments.get(b.id)).toMatchObject({ status: 'failed' });
+    // b may still be paid by its own transaction, so it stays open until it expires.
+    expect(services.payments.get(b.id)).toMatchObject({ status: 'requires_payment', reportedSignature: undefined });
     expect(services.payments.get(b.id)?.reason).toMatch(/already settled another payment/);
-    expect(services.payments.open().map((p) => p.id)).not.toContain(b.id);
+
+    rpc.history = [{ signature: SIGNATURE, err: null, memo: `[47] ${a.request.memo}; [47] ${b.request.memo}`, blockTime: null }];
+    let reads = 0;
+    const read = rpc.getTransaction.bind(rpc);
+    rpc.getTransaction = async (signature, commitment) => {
+      reads++;
+      return read(signature, commitment);
+    };
+    expect(await services.paymentService.poll()).toBe(0);
+    expect(reads).toBe(0);
+    clock = new Date(clock.getTime() + 20 * 60_000);
+    await services.paymentService.poll();
+    expect(services.payments.get(b.id)?.status).toBe('expired');
+  });
+
+  it("settles a payment with its own transaction when a newer one carrying its memo settled another payment", async () => {
+    // The victim pays and reports while the transaction is only confirmed.
+    const b = await startPayment();
+    const own = parsedTransactionFor(b.request, { signature: OTHER_SIGNATURE, paidAt: new Date(clock.getTime() + 5_000) });
+    rpc.confirmed.set(OTHER_SIGNATURE, own);
+    expect((await json(await token({ payment_id: b.id, payment_evidence: OTHER_SIGNATURE }))).payment).toMatchObject({ status: 'processing' });
+
+    // Someone else pays for the same offer with a transaction that also carries b's memo.
+    const a = await startPayment();
+    withSecondMemo(payOnChain(a.request), b.request.memo);
+    expect((await token({ payment_id: a.id, payment_evidence: SIGNATURE })).status).toBe(200);
+
+    rpc.finalized.set(OTHER_SIGNATURE, own);
+    rpc.history = [
+      { signature: SIGNATURE, err: null, memo: `[47] ${a.request.memo}; [47] ${b.request.memo}`, blockTime: null },
+      { signature: OTHER_SIGNATURE, err: null, memo: `[47] ${b.request.memo}`, blockTime: null },
+    ];
+    expect(await services.paymentService.poll()).toBe(1);
+    expect(services.payments.get(b.id)).toMatchObject({ status: 'succeeded', externalRef: OTHER_SIGNATURE });
+  });
+
+  it('closes a second payment for a license request that another payment already paid', async () => {
+    const a = await startPayment();
+    const request = services.licenses.request(a.request.licenseRequestId)!;
+    const second = await services.paymentService.start(request, PAYER);
+    if (second.kind !== 'payment') throw new Error(`expected a payment, got ${second.kind}`);
+    payOnChain(a.request);
+    expect((await token({ payment_id: a.id, payment_evidence: SIGNATURE })).status).toBe(200);
+
+    const tx = parsedTransactionFor(second.payment.request, { signature: OTHER_SIGNATURE, paidAt: new Date(clock.getTime() + 5_000) });
+    rpc.finalized.set(OTHER_SIGNATURE, tx);
+    const response = await token({ payment_id: second.payment.id, payment_evidence: OTHER_SIGNATURE });
+    expect(response.status).toBe(400);
+    expect((await json(response)).error_description).toMatch(/already paid for this license request/);
+    // The money arrived, so the transaction stays on record for a refund.
+    expect(services.payments.get(second.payment.id)).toMatchObject({ status: 'failed', reportedSignature: OTHER_SIGNATURE });
+    expect(services.payments.open().map((p) => p.id)).not.toContain(second.payment.id);
+  });
+
+  it('does not report an unexpected storage error as a replay', async () => {
+    const { id, request } = await startPayment();
+    payOnChain(request);
+    services.payments.markSucceeded = () => {
+      throw new Error('disk I/O error');
+    };
+    const response = await token({ payment_id: id, payment_evidence: SIGNATURE });
+    expect(response.status).toBe(500);
+    expect(services.payments.get(id)?.status).toBe('requires_payment');
   });
 
   it('never moves a succeeded payment to another status or transaction', async () => {
