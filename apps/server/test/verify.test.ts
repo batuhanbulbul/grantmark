@@ -249,14 +249,19 @@ describe('POST /v1/verify', () => {
   it('does not count an image stamped under one license as stamped under another', async () => {
     const first = await freeLicense();
     const second = await freeLicense();
-    const { output } = await stamped(first);
+    // A sidecar stamp registers the unchanged image, so the same bytes can carry a second
+    // manifest that points at another license.
+    const { original, output } = await stamped(first, 'sidecar');
     const relabelled = await new Stamper(PKI).stamp({
-      image: placeholderPng(64, 48, 5),
+      image: original,
       mimeType: 'image/png',
       licenseUrl: `${BASE}/v1/licenses/${second.id}`,
+      mode: 'sidecar',
     });
-    expect((await json(await verify(output))).verdict.status).toBe('licensed');
-    expect((await json(await verify(relabelled.image))).verdict.status).toBe('not_registered');
+    expect((await json(await verify(original, output))).verdict.status).toBe('licensed');
+    const result = await json(await verify(original, new Uint8Array(relabelled.manifest)));
+    expect(result.verdict.status).toBe('not_registered');
+    expect(result.asset.licenses).toEqual([first.id]);
   });
 
   it('does not confirm a payment whose receipt terms do not hash to the on-chain memo', async () => {
