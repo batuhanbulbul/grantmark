@@ -88,7 +88,9 @@ export function createApp(services: Services, config: Config, options: { webDist
   const app = new Hono();
   app.use('*', securityHeaders);
   const limit = rateLimit({ perMinute: config.rateLimitPerMinute, trustProxy: config.trustProxy, now: services.now });
-  for (const path of ['/v1/verify', '/v1/evaluate', '/v1/demo/*']) app.use(path, limit);
+  // Stamping signs synchronously and stores a row per image, so it is limited per address here
+  // and per license once the token is checked (licenses/routes.ts).
+  for (const path of ['/v1/verify', '/v1/evaluate', '/v1/demo/*', '/v1/licenses/:id/stamp']) app.use(path, limit);
   // Client endpoints check a secret with scrypt, which is slow on purpose, so they are limited
   // too, before authentication runs.
   const clientLimit = rateLimit({

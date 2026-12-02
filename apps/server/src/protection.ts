@@ -37,26 +37,40 @@ function clientAddress(c: Context, trustProxy: boolean): string {
   return incoming?.socket?.remoteAddress ?? 'unknown';
 }
 
+/**
+ * A fixed one-minute window per key. `hit` counts one request and returns the seconds to wait
+ * when the key is over its limit, or undefined.
+ */
+export function minuteBudget(perMinute: number, now: () => Date): { hit(key: string): number | undefined } {
+  const windows = new Map<string, { start: number; count: number }>();
+  return {
+    hit(key) {
+      const time = now().getTime();
+      let window = windows.get(key);
+      if (window === undefined || time - window.start >= 60_000) {
+        window = { start: time, count: 0 };
+        windows.set(key, window);
+        // Forget old windows so the map cannot grow without bound.
+        if (windows.size > 10_000) {
+          for (const [k, w] of windows) if (time - w.start >= 60_000) windows.delete(k);
+        }
+      }
+      window.count++;
+      return window.count > perMinute ? Math.max(1, Math.ceil((window.start + 60_000 - time) / 1000)) : undefined;
+    },
+  };
+}
+
+/** The 429 answer, with the seconds to wait. */
+export const tooManyRequests = (c: Context, retryAfter: number) =>
+  apiError(c, 429, 'rate_limited', 'too many requests; try again later', {}, { 'retry-after': String(retryAfter) });
+
 /** A fixed one-minute window per client address. */
 export function rateLimit(options: { perMinute: number; trustProxy: boolean; now: () => Date }): MiddlewareHandler {
-  const windows = new Map<string, { start: number; count: number }>();
+  const budget = minuteBudget(options.perMinute, options.now);
   return async (c, next) => {
-    const now = options.now().getTime();
-    const key = clientAddress(c, options.trustProxy);
-    let window = windows.get(key);
-    if (window === undefined || now - window.start >= 60_000) {
-      window = { start: now, count: 0 };
-      windows.set(key, window);
-      // Forget old windows so the map cannot grow without bound.
-      if (windows.size > 10_000) {
-        for (const [k, w] of windows) if (now - w.start >= 60_000) windows.delete(k);
-      }
-    }
-    window.count++;
-    if (window.count > options.perMinute) {
-      const retryAfter = Math.max(1, Math.ceil((window.start + 60_000 - now) / 1000));
-      return apiError(c, 429, 'rate_limited', 'too many requests; try again later', {}, { 'retry-after': String(retryAfter) });
-    }
+    const retryAfter = budget.hit(clientAddress(c, options.trustProxy));
+    if (retryAfter !== undefined) return tooManyRequests(c, retryAfter);
     await next();
   };
 }

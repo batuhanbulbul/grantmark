@@ -12,6 +12,7 @@ import type { Config } from '../config';
 import { apiError } from '../http';
 import type { KeyStore } from '../olp/keys';
 import type { License } from '../olp/licenses';
+import { minuteBudget, tooManyRequests } from '../protection';
 import { licenseRecord, licenseStatus, type RecordServices } from './record';
 
 export const STAMP_TYPES: readonly StampMimeType[] = ['image/png', 'image/jpeg', 'image/webp'];
@@ -28,6 +29,8 @@ export function licenseRoutes(services: LicenseServices, config: Config, now: ()
   const app = new Hono();
 
   const status = (license: License) => licenseStatus(license, now());
+  // Counted only for requests with a valid token for the license, so others cannot use it up.
+  const stampBudget = minuteBudget(config.rateLimitPerMinute, now);
 
   app.get('/v1/licenses/:id', (c) => {
     const license = licenses.license(c.req.param('id'));
@@ -60,6 +63,8 @@ export function licenseRoutes(services: LicenseServices, config: Config, now: ()
 
       const id = c.req.param('id');
       if (claims.jti !== id) return apiError(c, 403, 'insufficient_scope', 'the License token is for another license');
+      const retryAfter = stampBudget.hit(id);
+      if (retryAfter !== undefined) return tooManyRequests(c, retryAfter);
       const license = licenses.license(id);
       if (license === undefined) return apiError(c, 404, 'not_found', 'no such license');
       if (status(license) !== 'active') return unauthorized(`the license is ${status(license)}`);

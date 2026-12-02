@@ -283,6 +283,43 @@ describe('POST /v1/verify', () => {
   });
 });
 
+describe('stamping limits', () => {
+  const limitedConfig = loadConfig({
+    PUBLIC_BASE_URL: BASE,
+    REGISTRY_ID: 'https://grantmark.test/registry',
+    LICENSE_SERVER_URL: 'https://grantmark.test/olp',
+    RATE_LIMIT_PER_MINUTE: '2',
+    TRUST_PROXY: '1',
+  });
+
+  function stampFrom(target: ReturnType<typeof createApp>, address: string, license: { id: string; token?: string }) {
+    const form = new FormData();
+    form.set('image', new File([placeholderPng(16, 16, 3)], 'generated.png', { type: 'image/png' }));
+    const headers: Record<string, string> = { 'x-forwarded-for': address };
+    if (license.token !== undefined) headers.authorization = `License ${license.token}`;
+    return target.request(`/v1/licenses/${license.id}/stamp`, { method: 'POST', headers, body: form });
+  }
+
+  it('limits stamping per client address, before the token is checked', async () => {
+    const limited = createApp(services, limitedConfig);
+    const statuses = [];
+    for (let i = 0; i < 3; i++) statuses.push((await stampFrom(limited, '203.0.113.1', { id: 'lic_UNKNOWN' })).status);
+    expect(statuses).toEqual([401, 401, 429]);
+  });
+
+  it('limits stamping per license across addresses, counting only requests with a valid token', async () => {
+    const limited = createApp(services, limitedConfig);
+    const license = await freeLicense();
+    // Requests without a valid token do not use up the license's budget.
+    for (let i = 0; i < 4; i++) expect((await stampFrom(limited, `198.51.100.${i}`, { id: license.id })).status).toBe(401);
+    const statuses = [];
+    for (let i = 0; i < 3; i++) statuses.push((await stampFrom(limited, `203.0.113.${10 + i}`, license)).status);
+    expect(statuses).toEqual([200, 200, 429]);
+    // Another license has its own budget.
+    expect((await stampFrom(limited, '203.0.113.20', await freeLicense())).status).toBe(200);
+  });
+});
+
 describe('GET /v1/verify?license=', () => {
   it('checks a license by id: record, receipt and on-chain payment', async () => {
     const license = await paidLicense();
