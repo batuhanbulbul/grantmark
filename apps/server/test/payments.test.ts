@@ -407,6 +407,83 @@ describe('payment poller (fallback when the client never reports the signature)'
     expect(services.payments.get(last.id)?.status).toBe('succeeded');
   });
 
+  it('expires nothing while the recent transactions of the payee account cannot be read', async () => {
+    const { id } = await startPayment();
+    rpc.getSignaturesForAddress = async () => {
+      throw new Error('429 Too Many Requests');
+    };
+    clock = new Date(clock.getTime() + 20 * 60_000);
+    await services.paymentService.poll();
+    expect(services.payments.get(id)?.status).toBe('requires_payment');
+  });
+
+  it('decides expiry by when the payee account was read, not by when a slow pass reached the payment', async () => {
+    const a = await startPayment();
+    clock = new Date(clock.getTime() + 1_000);
+    const b = await startPayment();
+    const deadline = services.payments.get(b.id)!.expiresAt.getTime();
+    // The account is read a minute after b's deadline, within the grace period; then devnet is
+    // slow while a transaction carrying a's memo is checked, and the pass reaches b late.
+    clock = new Date(deadline + 60_000);
+    rpc.history = [{ signature: OTHER_SIGNATURE, err: null, memo: `[47] ${a.request.memo}`, blockTime: null }];
+    const read = rpc.getTransaction.bind(rpc);
+    rpc.getTransaction = async (signature, commitment) => {
+      clock = new Date(clock.getTime() + 5 * 60_000);
+      return read(signature, commitment);
+    };
+    await services.paymentService.poll();
+    expect(services.payments.get(b.id)?.status).toBe('requires_payment');
+
+    // b's transaction, sent before its deadline, was finalized after that read: the next pass finds it.
+    rpc.getTransaction = read;
+    const tx = parsedTransactionFor(b.request, { signature: SIGNATURE, paidAt: new Date(deadline - 30_000) });
+    rpc.finalized.set(SIGNATURE, tx);
+    rpc.confirmed.set(SIGNATURE, tx);
+    rpc.history = [{ signature: SIGNATURE, err: null, memo: `[47] ${b.request.memo}`, blockTime: null }];
+    expect(await services.paymentService.poll()).toBe(1);
+    expect(services.payments.get(b.id)?.status).toBe('succeeded');
+    expect(services.payments.get(a.id)?.status).toBe('expired');
+  });
+
+  it('checks a reported transaction the payee account does not show only once, to decide expiry', async () => {
+    const { id } = await startPayment();
+    // A made-up signature: devnet never shows it.
+    expect((await token({ payment_id: id, payment_evidence: OTHER_SIGNATURE })).status).toBe(402);
+    let reads = 0;
+    const read = rpc.getTransaction.bind(rpc);
+    rpc.getTransaction = async (signature, commitment) => {
+      reads++;
+      return read(signature, commitment);
+    };
+    await services.paymentService.poll();
+    await services.paymentService.poll();
+    expect(reads).toBe(0);
+    clock = new Date(clock.getTime() + 20 * 60_000);
+    await services.paymentService.poll();
+    await services.paymentService.poll();
+    expect(reads).toBe(2);
+    expect(services.payments.get(id)?.status).toBe('expired');
+  });
+
+  it('does not bring back a reported transaction after the client reported another one during the check', async () => {
+    const { id, request } = await startPayment();
+    expect((await token({ payment_id: id, payment_evidence: OTHER_SIGNATURE })).status).toBe(402);
+    const deadline = services.payments.get(id)!.expiresAt.getTime();
+    // The client's second transaction, sent before the deadline, is confirmed.
+    rpc.confirmed.set(SIGNATURE, parsedTransactionFor(request, { signature: SIGNATURE, paidAt: new Date(deadline - 30_000) }));
+    clock = new Date(deadline + 3 * 60_000);
+    const read = rpc.getTransaction.bind(rpc);
+    rpc.getTransaction = async (signature, commitment) => {
+      if (signature === OTHER_SIGNATURE) {
+        rpc.getTransaction = read;
+        expect((await json(await token({ payment_id: id, payment_evidence: SIGNATURE }))).payment).toMatchObject({ status: 'processing' });
+      }
+      return read(signature, commitment);
+    };
+    await services.paymentService.poll();
+    expect(services.payments.get(id)).toMatchObject({ status: 'processing', reportedSignature: SIGNATURE });
+  });
+
   it('runs one pass at a time', async () => {
     await startPayment();
     let scans = 0;

@@ -39,6 +39,23 @@ export type SettleOutcome =
   | { readonly kind: 'pending'; readonly payment: StoredPayment }
   | (Refusal & { readonly payment?: StoredPayment | undefined });
 
+/** The recent finalized transactions of a payee account, and when they were asked for. */
+interface AccountScan {
+  readonly at: Date;
+  readonly entries: readonly SignatureInfo[];
+}
+
+/** Who asks for a check of a transaction, which decides what its outcome may change. */
+type CheckBy =
+  /** The client reported the transaction: it becomes the reported one. */
+  | { readonly by: 'client' }
+  /** The poller found it by memo: it settles the payment or changes nothing. */
+  | { readonly by: 'memo' }
+  /** The poller re-checks the reported transaction; `listed` says the payee account shows it. */
+  | { readonly by: 'recheck'; readonly listed: boolean };
+
+const isOpen = (payment: StoredPayment) => payment.status === 'requires_payment' || payment.status === 'processing';
+
 const refuse = (status: 400 | 403, error: Refusal['error'], description: string, reasonCode?: ReasonCode): Refusal => ({
   kind: 'error',
   status,
@@ -170,19 +187,33 @@ export class PaymentService {
     try {
       let issued = 0;
       // Open payments to one rights holder share a token account: its recent transactions are
-      // read once per pass, so the devnet calls grow with payees, not with open payments.
-      const recent = new Map<string, Promise<readonly SignatureInfo[] | undefined>>();
+      // read once per pass, so the devnet calls grow with payees, not with open payments. A
+      // payment whose account could not be read waits for the next pass.
+      const scans = new Map<string, Promise<AccountScan | undefined>>();
       for (const payment of this.payments.open()) {
         const account = this.provider.paymentAccount(payment.request);
-        if (account !== undefined && !recent.has(account)) {
-          recent.set(account, this.provider.recentPayments(account).catch(() => undefined));
+        let scan = scans.get(account ?? '');
+        if (scan === undefined) {
+          scan = this.scan(account);
+          scans.set(account ?? '', scan);
         }
-        const known = account === undefined ? undefined : await recent.get(account);
-        if (await this.pollOne(payment, known)) issued++;
+        const read = await scan;
+        if (read !== undefined && (await this.pollOne(payment, read))) issued++;
       }
       return issued;
     } finally {
       this.polling = false;
+    }
+  }
+
+  private async scan(account: string | undefined): Promise<AccountScan | undefined> {
+    // The time before the read: whatever was finalized by then is in the list.
+    const at = this.now();
+    if (account === undefined) return { at, entries: [] };
+    try {
+      return { at, entries: await this.provider.recentPayments(account) };
+    } catch {
+      return undefined;
     }
   }
 
@@ -192,45 +223,54 @@ export class PaymentService {
     return other !== undefined && other.id !== payment.id;
   }
 
-  private async pollOne(payment: StoredPayment, recent: readonly SignatureInfo[] | undefined): Promise<boolean> {
+  private async pollOne(payment: StoredPayment, scan: AccountScan): Promise<boolean> {
     // The memo finds the payment whichever transaction carried it: a wallet may resend a
     // transaction after the one the client reported was dropped. A transaction can carry
-    // several memos, so one that settled another payment is passed over. Without the
-    // account's recent transactions (devnet failed) only the reported transaction is checked.
-    const found =
-      recent === undefined
-        ? undefined
-        : await this.provider
-            .findPayment(payment.request, { recent, skip: (signature) => this.settledElsewhere(payment, signature) })
-            .catch(() => undefined);
-    if (found !== undefined && found !== payment.reportedSignature) {
-      if ((await this.settleStored(payment, found, false)).kind === 'token') return true;
+    // several memos, so one that settled another payment is passed over.
+    let lookupFailed = false;
+    const found = await this.provider
+      .findPayment(payment.request, { recent: scan.entries, skip: (signature) => this.settledElsewhere(payment, signature) })
+      .catch(() => {
+        lookupFailed = true;
+        return undefined;
+      });
+    // The client may have reported a transaction, or a check may have closed the payment, while
+    // devnet was asked: each step works from the stored state.
+    let current = this.payments.get(payment.id)!;
+    if (!isOpen(current)) return false;
+    if (found !== undefined && found !== current.reportedSignature) {
+      if ((await this.settleStored(current, found, { by: 'memo' })).kind === 'token') return true;
+      current = this.payments.get(payment.id)!;
+      if (!isOpen(current)) return false;
     }
-    // The client may have reported a transaction, or a check may have closed the payment,
-    // while devnet was asked: the rest works from the stored state.
-    const current = this.payments.get(payment.id)!;
-    if (current.status !== 'requires_payment' && current.status !== 'processing') return false;
-    if (current.reportedSignature !== undefined) return (await this.settleStored(current, current.reportedSignature)).kind === 'token';
-    if (found !== undefined) return false;
-    if (this.now().getTime() > payment.expiresAt.getTime() + EXPIRY_GRACE_MS) {
-      this.payments.update(payment.id, { status: 'expired', reason: 'the payment request expired unpaid' });
+
+    // Past this, every transaction that could pay the request was finalized before the read.
+    const deadlinePassed = scan.at.getTime() > current.expiresAt.getTime() + EXPIRY_GRACE_MS;
+    const reported = current.reportedSignature;
+    if (reported !== undefined) {
+      // A payment touches the payee account, so the account lists the reported transaction once it
+      // is finalized. One it does not list is checked only to decide expiry, so made-up signatures
+      // cannot make every pass ask devnet for them.
+      const listed = scan.entries.some((entry) => entry.signature === reported);
+      if (!listed && !deadlinePassed) return false;
+      return (await this.settleStored(current, reported, { by: 'recheck', listed })).kind === 'token';
+    }
+    // Expire only after a complete look past the deadline that found nothing.
+    if (found === undefined && !lookupFailed && deadlinePassed) {
+      this.payments.update(current.id, { status: 'expired', reason: 'the payment request expired unpaid' });
     }
     return false;
   }
 
   /**
-   * Checks a transaction against the payment and settles it. `reported` says whether the client
-   * reported this transaction. One the poller found by memo is never stored as the reported
-   * one, and a failed check of it changes nothing but expiry: it says nothing about the
-   * transaction the client reported.
+   * Checks a transaction against the payment and settles it; `check` says who asked, which
+   * decides what an unsettled outcome may change (see CheckBy).
    */
-  private async settleStored(payment: StoredPayment, evidence: string | undefined, reported = true): Promise<SettleOutcome> {
+  private async settleStored(payment: StoredPayment, evidence: string | undefined, check: CheckBy = { by: 'client' }): Promise<SettleOutcome> {
     if (payment.status === 'succeeded') return this.issue(payment);
-    const now = this.now();
-    const stale = now.getTime() > payment.expiresAt.getTime() + EXPIRY_GRACE_MS;
     const signature = evidence ?? payment.reportedSignature;
     if (signature === undefined) {
-      const expired = now > payment.expiresAt;
+      const expired = this.now() > payment.expiresAt;
       return {
         kind: 'pending',
         payment: this.payments.update(payment.id, {
@@ -244,8 +284,10 @@ export class PaymentService {
     try {
       result = await this.provider.verifyPayment(payment.request, { signature });
     } catch {
+      if (check.by === 'memo') return { kind: 'pending', payment: this.payments.get(payment.id)! };
       const reason = 'Solana devnet is unavailable, so the payment could not be checked yet; retry shortly.';
-      return { kind: 'pending', payment: this.payments.update(payment.id, { reportedSignature: reported ? signature : undefined, reason }) };
+      const reportedSignature = check.by === 'client' ? signature : undefined;
+      return { kind: 'pending', payment: this.payments.update(payment.id, { reportedSignature, reason }) };
     }
     if (result.status === 'succeeded' && result.receipt !== undefined) {
       let settled: StoredPayment;
@@ -261,24 +303,32 @@ export class PaymentService {
           return { ...refuse(400, 'invalid_request', reason), payment: this.payments.update(payment.id, { reason }) };
         }
         // If another payment already paid the license request, this one can never succeed. Its
-        // own transaction stays on record for a refund.
+        // own transaction stays on record for a refund; one found by memo does not replace one
+        // the client reported.
         if (this.payments.succeededForRequest(payment.licenseRequestId) !== undefined) {
           const reason = 'another payment has already paid for this license request';
-          return { ...refuse(400, 'invalid_request', reason), payment: this.payments.update(payment.id, { status: 'failed', reportedSignature: signature, reason }) };
+          const keep = check.by === 'memo' && this.payments.get(payment.id)?.reportedSignature !== undefined;
+          return {
+            ...refuse(400, 'invalid_request', reason),
+            payment: this.payments.update(payment.id, { status: 'failed', reportedSignature: keep ? undefined : signature, reason }),
+          };
         }
         throw error;
       }
       return this.issue(settled);
     }
-    if (!reported) {
-      // A stale payment expires here only if the client reported nothing; otherwise the check
-      // of the reported transaction decides.
-      const expire = stale && payment.reportedSignature === undefined;
-      return {
-        kind: 'pending',
-        payment: expire ? this.payments.update(payment.id, { status: 'expired', reason: 'the payment request expired unpaid' }) : payment,
-      };
+
+    // Not settled. A transaction found by memo says nothing about the one the client reported. A
+    // re-check changes nothing once the client has reported another transaction meanwhile, nor
+    // when the account lists the transaction but the node does not show it yet.
+    const current = this.payments.get(payment.id)!;
+    if (
+      check.by === 'memo' ||
+      (check.by === 'recheck' && (current.reportedSignature !== signature || (check.listed && result.status === 'requires_payment')))
+    ) {
+      return { kind: 'pending', payment: current };
     }
+    const stale = this.now().getTime() > payment.expiresAt.getTime() + EXPIRY_GRACE_MS;
     const status =
       result.status === 'failed' || result.status === 'processing' ? result.status : stale ? 'expired' : 'requires_payment';
     return { kind: 'pending', payment: this.payments.update(payment.id, { status, reportedSignature: signature, reason: result.reason }) };
