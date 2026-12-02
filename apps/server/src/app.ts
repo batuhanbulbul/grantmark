@@ -88,9 +88,7 @@ export function createApp(services: Services, config: Config, options: { webDist
   const app = new Hono();
   app.use('*', securityHeaders);
   const limit = rateLimit({ perMinute: config.rateLimitPerMinute, trustProxy: config.trustProxy, now: services.now });
-  // Stamping signs synchronously and stores a row per image, so it is limited per address here
-  // and per license once the token is checked (licenses/routes.ts).
-  for (const path of ['/v1/verify', '/v1/evaluate', '/v1/demo/*', '/v1/licenses/:id/stamp']) app.use(path, limit);
+  for (const path of ['/v1/verify', '/v1/evaluate', '/v1/demo/*']) app.use(path, limit);
   // Client endpoints check a secret with scrypt, which is slow on purpose, so they are limited
   // too, before authentication runs.
   const clientLimit = rateLimit({
@@ -99,6 +97,13 @@ export function createApp(services: Services, config: Config, options: { webDist
     now: services.now,
   });
   for (const path of ['/olp/*', '/v1/payments/*']) app.use(path, clientLimit);
+  // Stamping signs synchronously and stores a row per image. Studios stamp in batches, so it
+  // gets the client allowance in a budget of its own per address, and the public budget per
+  // license once the token is checked (licenses/routes.ts).
+  app.use(
+    '/v1/licenses/:id/stamp',
+    rateLimit({ perMinute: config.rateLimitPerMinute * CLIENT_RATE_FACTOR, trustProxy: config.trustProxy, now: services.now }),
+  );
   const tooLarge = (bytes: number) =>
     bodyLimit({
       maxSize: bytes,

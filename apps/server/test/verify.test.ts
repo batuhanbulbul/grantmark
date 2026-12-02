@@ -305,11 +305,15 @@ describe('stamping limits', () => {
     return target.request(`/v1/licenses/${license.id}/stamp`, { method: 'POST', headers, body: form });
   }
 
-  it('limits stamping per client address, before the token is checked', async () => {
+  it('limits stamping per client address before the token is checked, in its own budget', async () => {
     const limited = createApp(services, limitedConfig);
+    // Like OLP clients, a studio gets five times the public limit (2 a minute here).
     const statuses = [];
-    for (let i = 0; i < 3; i++) statuses.push((await stampFrom(limited, '203.0.113.1', { id: 'lic_UNKNOWN' })).status);
-    expect(statuses).toEqual([401, 401, 429]);
+    for (let i = 0; i < 11; i++) statuses.push((await stampFrom(limited, '203.0.113.1', { id: 'lic_UNKNOWN' })).status);
+    expect(statuses).toEqual([...Array<number>(10).fill(401), 429]);
+    // Stamping does not use up the address's budget for verification.
+    const check = await limited.request('/v1/verify?license=lic_UNKNOWN', { headers: { 'x-forwarded-for': '203.0.113.1' } });
+    expect(check.status).toBe(404);
   });
 
   it('limits stamping per license across addresses, counting only requests with a valid token', async () => {

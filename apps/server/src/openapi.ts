@@ -163,6 +163,7 @@ export function openApiDocument(config: Config) {
           403: error('Another license, or the declaration no longer permits new uses'),
           413: error('Image larger than 10 MB'),
           415: error('Not PNG, JPEG or WebP'),
+          429: error('Too many stamps from this address or for this license; see Retry-After'),
         },
       },
     },
