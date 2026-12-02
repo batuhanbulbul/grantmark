@@ -31,8 +31,9 @@ export interface Config {
   /** Requests per minute and client address on the public, expensive endpoints. */
   readonly rateLimitPerMinute: number;
   /**
-   * Image megabytes the whole server stamps per minute. Signing runs on the event loop (about
-   * 2.5 ms per MB), so this bounds its share whatever the number of addresses.
+   * Image megabytes the whole server stamps per minute, each image weighing its size plus 0.64 MB
+   * for the signature. Signing runs on the event loop (about 2.5 ms per MB), so this bounds its
+   * share whatever the number of addresses: the default is about 10 s of signing a minute.
    */
   readonly stampMegabytesPerMinute: number;
   /** Whether to take the client address from X-Forwarded-For (only behind a trusted proxy). */
@@ -89,11 +90,11 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
     fail(`RATE_LIMIT_PER_MINUTE must be a positive integer, found "${rateText}"`);
   }
 
-  // At least one image of the largest size (10 MB) must fit.
+  // At least one image of the largest size (10 MB) and its signature must fit.
   const stampText = read('STAMP_MB_PER_MINUTE');
-  const stampMegabytesPerMinute = stampText === undefined ? 1024 : Number(stampText);
-  if (!Number.isInteger(stampMegabytesPerMinute) || stampMegabytesPerMinute < 10) {
-    fail(`STAMP_MB_PER_MINUTE must be an integer of at least 10, found "${stampText}"`);
+  const stampMegabytesPerMinute = stampText === undefined ? 4096 : Number(stampText);
+  if (!Number.isInteger(stampMegabytesPerMinute) || stampMegabytesPerMinute < 11) {
+    fail(`STAMP_MB_PER_MINUTE must be an integer of at least 11, found "${stampText}"`);
   }
 
   return {

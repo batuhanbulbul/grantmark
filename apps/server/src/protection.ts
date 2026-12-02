@@ -39,7 +39,8 @@ function clientAddress(c: Context, trustProxy: boolean): string {
 
 /**
  * A fixed one-minute window per key. `hit` counts one request, or `weight` units of it, and
- * returns the seconds to wait when the key is over its limit, or undefined.
+ * returns the seconds to wait when it does not fit in what is left of the limit, or undefined.
+ * A refused request is not counted, so a heavy one does not use up room a lighter one fits in.
  */
 export function minuteBudget(perMinute: number, now: () => Date): { hit(key: string, weight?: number): number | undefined } {
   const windows = new Map<string, { start: number; count: number }>();
@@ -55,8 +56,9 @@ export function minuteBudget(perMinute: number, now: () => Date): { hit(key: str
           for (const [k, w] of windows) if (time - w.start >= 60_000) windows.delete(k);
         }
       }
+      if (window.count + weight > perMinute) return Math.max(1, Math.ceil((window.start + 60_000 - time) / 1000));
       window.count += weight;
-      return window.count > perMinute ? Math.max(1, Math.ceil((window.start + 60_000 - time) / 1000)) : undefined;
+      return undefined;
     },
   };
 }

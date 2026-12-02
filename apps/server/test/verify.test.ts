@@ -8,6 +8,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp, createServices, type Services } from '../src/app';
 import { loadConfig } from '../src/config';
 import { openDatabase } from '../src/db';
+import { STAMP_FIXED_BYTES } from '../src/licenses/routes';
+import { minuteBudget } from '../src/protection';
 import { seedPersonas } from '../src/seed';
 
 const BASE = 'https://grantmark.test';
@@ -336,20 +338,32 @@ describe('stamping limits', () => {
         REGISTRY_ID: 'https://grantmark.test/registry',
         LICENSE_SERVER_URL: 'https://grantmark.test/olp',
         RATE_LIMIT_PER_MINUTE: '100',
-        STAMP_MB_PER_MINUTE: '10',
+        TRUST_PROXY: '1',
+        STAMP_MB_PER_MINUTE: '11',
       }),
     );
     const license = await freeLicense();
-    // Each stamp counts as at least 1 MB, so a 10 MB budget allows ten small ones a minute.
+    // Each stamp weighs its bytes plus the fixed cost of a signature.
+    const fits = Math.floor((11 * 1024 * 1024) / (placeholderPng(16, 16, 3).byteLength + STAMP_FIXED_BYTES));
     const statuses = [];
-    for (let i = 0; i < 11; i++) statuses.push((await stampFrom(busy, '203.0.113.30', license)).status);
-    expect(statuses).toEqual([...Array<number>(10).fill(200), 503]);
+    for (let i = 0; i <= fits; i++) statuses.push((await stampFrom(busy, '203.0.113.30', license)).status);
+    expect(statuses).toEqual([...Array<number>(fits).fill(200), 503]);
+    // The budget is the server's: another address with another license waits too.
     const refused = await stampFrom(busy, '203.0.113.31', await freeLicense());
     expect(refused.status).toBe(503);
     expect(refused.headers.get('retry-after')).toMatch(/^\d+$/);
     expect(await refused.json()).toMatchObject({ error: 'temporarily_unavailable' });
     clock = new Date(clock.getTime() + 61_000);
     expect((await stampFrom(busy, '203.0.113.31', license)).status).toBe(200);
+  });
+
+  it('does not count a refused request against a weighted budget', () => {
+    const budget = minuteBudget(10, () => clock);
+    expect(budget.hit('server', 8)).toBeUndefined();
+    expect(budget.hit('server', 8)).toBeGreaterThan(0);
+    // The refused 8 left room for a smaller request.
+    expect(budget.hit('server', 2)).toBeUndefined();
+    expect(budget.hit('server', 1)).toBeGreaterThan(0);
   });
 });
 

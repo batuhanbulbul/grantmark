@@ -18,6 +18,11 @@ import { licenseRecord, licenseStatus, type RecordServices } from './record';
 export const STAMP_TYPES: readonly StampMimeType[] = ['image/png', 'image/jpeg', 'image/webp'];
 const MEGABYTE = 1024 * 1024;
 export const MAX_IMAGE_BYTES = 10 * MEGABYTE;
+/**
+ * The fixed cost of one signature, in image bytes of the same cost. Measured: about 1.6 ms per
+ * signature plus 2.5 ms per MB, so a signature costs as much as 0.64 MB more of image.
+ */
+export const STAMP_FIXED_BYTES = 640 * 1024;
 
 interface LicenseServices extends RecordServices {
   readonly keys: KeyStore;
@@ -32,9 +37,9 @@ export function licenseRoutes(services: LicenseServices, config: Config, now: ()
   const status = (license: License) => licenseStatus(license, now());
   // Counted only for requests with a valid token for the license, so others cannot use it up.
   const stampBudget = minuteBudget(config.rateLimitPerMinute, now);
-  // Signing runs on the event loop, so the whole server signs at most so many bytes a minute,
-  // whatever the number of addresses or licenses. Each image counts as at least 1 MB, which
-  // also bounds the stored asset rows.
+  // Signing runs on the event loop, so the whole server signs at most so much a minute, whatever
+  // the number of addresses or licenses. Each image weighs its bytes plus the fixed cost of a
+  // signature, which also bounds the stored asset rows. Past it only stamping waits.
   const signingBudget = minuteBudget(config.stampMegabytesPerMinute * MEGABYTE, now);
 
   app.get('/v1/licenses/:id', (c) => {
@@ -85,7 +90,7 @@ export function licenseRoutes(services: LicenseServices, config: Config, now: ()
       if (!STAMP_TYPES.includes(mimeType)) {
         return apiError(c, 415, 'invalid_request', 'only PNG, JPEG and WebP images can be stamped');
       }
-      const busy = signingBudget.hit('server', Math.max(file.size, MEGABYTE));
+      const busy = signingBudget.hit('server', file.size + STAMP_FIXED_BYTES);
       if (busy !== undefined) {
         return apiError(c, 503, 'temporarily_unavailable', 'the server is stamping at capacity; try again later', {}, { 'retry-after': String(busy) });
       }

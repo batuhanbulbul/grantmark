@@ -15,7 +15,7 @@ describe('loadConfig', () => {
       operatorFeeBps: 0,
       demoClientId: 'demo-studio',
       rateLimitPerMinute: 60,
-      stampMegabytesPerMinute: 1024,
+      stampMegabytesPerMinute: 4096,
       trustProxy: false,
     });
   });
@@ -54,7 +54,7 @@ describe('loadConfig', () => {
     ['an operator fee above 50%', { OPERATOR_WALLET: 'GVJJ7rdGiXr5xaYbRwRbjfaJL7fmwRygFi1H6aGqDveb', OPERATOR_FEE_BPS: '5001' }],
     ['an operator fee without a wallet', { OPERATOR_FEE_BPS: '1000' }],
     ['a non-https RPC URL', { SOLANA_RPC_URL: 'http://api.devnet.solana.com' }],
-    ['a stamping budget below one 10 MB image', { STAMP_MB_PER_MINUTE: '9' }],
+    ['a stamping budget below one 10 MB image and its signature', { STAMP_MB_PER_MINUTE: '10' }],
     ['a non-numeric stamping budget', { STAMP_MB_PER_MINUTE: 'lots' }],
   ])('rejects %s', (_label, env) => {
     expect(() => loadConfig(env)).toThrow();
