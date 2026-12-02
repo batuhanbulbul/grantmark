@@ -16,7 +16,8 @@ import { minuteBudget, tooManyRequests } from '../protection';
 import { licenseRecord, licenseStatus, type RecordServices } from './record';
 
 export const STAMP_TYPES: readonly StampMimeType[] = ['image/png', 'image/jpeg', 'image/webp'];
-export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MEGABYTE = 1024 * 1024;
+export const MAX_IMAGE_BYTES = 10 * MEGABYTE;
 
 interface LicenseServices extends RecordServices {
   readonly keys: KeyStore;
@@ -31,6 +32,10 @@ export function licenseRoutes(services: LicenseServices, config: Config, now: ()
   const status = (license: License) => licenseStatus(license, now());
   // Counted only for requests with a valid token for the license, so others cannot use it up.
   const stampBudget = minuteBudget(config.rateLimitPerMinute, now);
+  // Signing runs on the event loop, so the whole server signs at most so many bytes a minute,
+  // whatever the number of addresses or licenses. Each image counts as at least 1 MB, which
+  // also bounds the stored asset rows.
+  const signingBudget = minuteBudget(config.stampMegabytesPerMinute * MEGABYTE, now);
 
   app.get('/v1/licenses/:id', (c) => {
     const license = licenses.license(c.req.param('id'));
@@ -79,6 +84,10 @@ export function licenseRoutes(services: LicenseServices, config: Config, now: ()
       const mimeType = file.type as StampMimeType;
       if (!STAMP_TYPES.includes(mimeType)) {
         return apiError(c, 415, 'invalid_request', 'only PNG, JPEG and WebP images can be stamped');
+      }
+      const busy = signingBudget.hit('server', Math.max(file.size, MEGABYTE));
+      if (busy !== undefined) {
+        return apiError(c, 503, 'temporarily_unavailable', 'the server is stamping at capacity; try again later', {}, { 'retry-after': String(busy) });
       }
       const mode = body.mode === 'sidecar' ? 'sidecar' : 'embedded';
       const image = new Uint8Array(await file.arrayBuffer());

@@ -30,6 +30,11 @@ export interface Config {
   readonly demoClientId: string;
   /** Requests per minute and client address on the public, expensive endpoints. */
   readonly rateLimitPerMinute: number;
+  /**
+   * Image megabytes the whole server stamps per minute. Signing runs on the event loop (about
+   * 2.5 ms per MB), so this bounds its share whatever the number of addresses.
+   */
+  readonly stampMegabytesPerMinute: number;
   /** Whether to take the client address from X-Forwarded-For (only behind a trusted proxy). */
   readonly trustProxy: boolean;
 }
@@ -84,6 +89,13 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
     fail(`RATE_LIMIT_PER_MINUTE must be a positive integer, found "${rateText}"`);
   }
 
+  // At least one image of the largest size (10 MB) must fit.
+  const stampText = read('STAMP_MB_PER_MINUTE');
+  const stampMegabytesPerMinute = stampText === undefined ? 1024 : Number(stampText);
+  if (!Number.isInteger(stampMegabytesPerMinute) || stampMegabytesPerMinute < 10) {
+    fail(`STAMP_MB_PER_MINUTE must be an integer of at least 10, found "${stampText}"`);
+  }
+
   return {
     port,
     databasePath: read('DATABASE_PATH') ?? DEFAULTS.databasePath,
@@ -96,6 +108,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
     operatorFeeBps,
     demoClientId: read('DEMO_CLIENT_ID') ?? 'demo-studio',
     rateLimitPerMinute,
+    stampMegabytesPerMinute,
     trustProxy: ['1', 'true'].includes(read('TRUST_PROXY') ?? ''),
   };
 }

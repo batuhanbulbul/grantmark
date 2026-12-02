@@ -164,6 +164,7 @@ export function openApiDocument(config: Config) {
           413: error('Image larger than 10 MB'),
           415: error('Not PNG, JPEG or WebP'),
           429: error('Too many stamps from this address or for this license; see Retry-After'),
+          503: error('The server is stamping at capacity; see Retry-After'),
         },
       },
     },

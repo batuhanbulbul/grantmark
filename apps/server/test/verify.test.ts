@@ -327,6 +327,30 @@ describe('stamping limits', () => {
     // Another license has its own budget.
     expect((await stampFrom(limited, '203.0.113.20', await freeLicense())).status).toBe(200);
   });
+
+  it('stops stamping server-wide, answering 503, once the signing budget of the minute is used up', async () => {
+    const busy = createApp(
+      services,
+      loadConfig({
+        PUBLIC_BASE_URL: BASE,
+        REGISTRY_ID: 'https://grantmark.test/registry',
+        LICENSE_SERVER_URL: 'https://grantmark.test/olp',
+        RATE_LIMIT_PER_MINUTE: '100',
+        STAMP_MB_PER_MINUTE: '10',
+      }),
+    );
+    const license = await freeLicense();
+    // Each stamp counts as at least 1 MB, so a 10 MB budget allows ten small ones a minute.
+    const statuses = [];
+    for (let i = 0; i < 11; i++) statuses.push((await stampFrom(busy, '203.0.113.30', license)).status);
+    expect(statuses).toEqual([...Array<number>(10).fill(200), 503]);
+    const refused = await stampFrom(busy, '203.0.113.31', await freeLicense());
+    expect(refused.status).toBe(503);
+    expect(refused.headers.get('retry-after')).toMatch(/^\d+$/);
+    expect(await refused.json()).toMatchObject({ error: 'temporarily_unavailable' });
+    clock = new Date(clock.getTime() + 61_000);
+    expect((await stampFrom(busy, '203.0.113.31', license)).status).toBe(200);
+  });
 });
 
 describe('GET /v1/verify?license=', () => {

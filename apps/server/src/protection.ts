@@ -38,13 +38,13 @@ function clientAddress(c: Context, trustProxy: boolean): string {
 }
 
 /**
- * A fixed one-minute window per key. `hit` counts one request and returns the seconds to wait
- * when the key is over its limit, or undefined.
+ * A fixed one-minute window per key. `hit` counts one request, or `weight` units of it, and
+ * returns the seconds to wait when the key is over its limit, or undefined.
  */
-export function minuteBudget(perMinute: number, now: () => Date): { hit(key: string): number | undefined } {
+export function minuteBudget(perMinute: number, now: () => Date): { hit(key: string, weight?: number): number | undefined } {
   const windows = new Map<string, { start: number; count: number }>();
   return {
-    hit(key) {
+    hit(key, weight = 1) {
       const time = now().getTime();
       let window = windows.get(key);
       if (window === undefined || time - window.start >= 60_000) {
@@ -55,7 +55,7 @@ export function minuteBudget(perMinute: number, now: () => Date): { hit(key: str
           for (const [k, w] of windows) if (time - w.start >= 60_000) windows.delete(k);
         }
       }
-      window.count++;
+      window.count += weight;
       return window.count > perMinute ? Math.max(1, Math.ceil((window.start + 60_000 - time) / 1000)) : undefined;
     },
   };
