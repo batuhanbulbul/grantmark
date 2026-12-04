@@ -278,14 +278,14 @@ export class PaymentService {
     if (payment.status === 'succeeded') return this.issue(payment);
     const signature = evidence ?? payment.reportedSignature;
     if (signature === undefined) {
-      const expired = this.now() > payment.expiresAt;
-      return {
-        kind: 'pending',
-        payment: this.payments.update(payment.id, {
-          status: expired ? 'expired' : payment.status,
-          reason: expired ? 'the payment request expired unpaid' : 'no transaction has been reported yet',
-        }),
-      };
+      // A retry alone never expires a payment: it may be paid without the client saying how.
+      // Only the poller expires it, after reading the payee account.
+      if (!isOpen(payment)) return { kind: 'pending', payment };
+      const reason =
+        this.now() > payment.expiresAt
+          ? 'the payment window has closed and no transaction has been reported; devnet is checked before the request expires'
+          : 'no transaction has been reported yet';
+      return { kind: 'pending', payment: this.payments.update(payment.id, { reason }) };
     }
 
     let result: VerificationResult;

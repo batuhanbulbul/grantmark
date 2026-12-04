@@ -201,11 +201,28 @@ describe('POST /olp/token: retry with payment evidence', () => {
     expect(body.payment.reason).toMatch(/no matching transfer/);
   });
 
-  it('expires an unpaid request', async () => {
-    const { id } = await startPayment();
-    clock = new Date(clock.getTime() + 11 * 60_000);
+  it('leaves expiry to the poller when a retry reports no transaction, which looks on devnet first', async () => {
+    const { id, request } = await startPayment();
+    // Paid at the end of the window; the client retries without saying with which transaction.
+    const deadline = services.payments.get(id)!.expiresAt.getTime();
+    clock = new Date(deadline + 1_000);
     const response = await token({ payment_id: id });
-    expect((await json(response)).payment).toMatchObject({ status: 'expired' });
+    expect(response.status).toBe(402);
+    expect((await json(response)).payment).toMatchObject({ status: 'requires_payment', reason: expect.stringMatching(/window has closed/) });
+    const tx = parsedTransactionFor(request, { signature: SIGNATURE, paidAt: new Date(deadline - 30_000) });
+    rpc.finalized.set(SIGNATURE, tx);
+    rpc.confirmed.set(SIGNATURE, tx);
+    rpc.history = [{ signature: SIGNATURE, err: null, memo: `[47] ${request.memo}`, blockTime: null }];
+    expect(await services.paymentService.poll()).toBe(1);
+    expect(services.payments.get(id)?.status).toBe('succeeded');
+  });
+
+  it('reports an unpaid request as expired once the poller has expired it', async () => {
+    const { id } = await startPayment();
+    clock = new Date(clock.getTime() + 20 * 60_000);
+    expect((await json(await token({ payment_id: id }))).payment).toMatchObject({ status: 'requires_payment' });
+    await services.paymentService.poll();
+    expect((await json(await token({ payment_id: id }))).payment).toMatchObject({ status: 'expired', reason: 'the payment request expired unpaid' });
   });
 
   it('requires the retry to repeat the same license and resource', async () => {
