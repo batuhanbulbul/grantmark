@@ -58,8 +58,17 @@ export function verifyRoutes(services: VerifyServices, config: Config, now: () =
   async function checkReceipt(receipt: string | undefined, license: License | undefined): Promise<ReceiptCheck> {
     if (receipt === undefined) return { present: false, valid: false, matches_license: false };
     const claims = await keys.verifyReceipt(receipt);
-    if (claims === undefined) return { present: true, valid: false, matches_license: false };
+    if (claims === undefined || !trusted(receipt, claims.jti)) return { present: true, valid: false, matches_license: false };
     return { present: true, valid: true, matches_license: license !== undefined && claims.jti === license.id, claims };
+  }
+
+  /**
+   * A receipt in an algorithm the server no longer signs receipts with counts only if it is the
+   * very one issued for its license: forging that algorithm is then not enough.
+   */
+  function trusted(receipt: string, jti: string | undefined): boolean {
+    if (!keys.isOtherAlgorithm(receipt)) return true;
+    return jti !== undefined && licenses.license(jti)?.receiptJws === receipt;
   }
 
   /** Re-reads the payment a receipt describes from devnet, using only the receipt's facts. */

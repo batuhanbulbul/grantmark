@@ -8,6 +8,7 @@
 
 import { isHttpsUrl } from '@grantmark/hcs';
 import { DEVNET_RPC_URL, isSolanaAddress } from '@grantmark/payments';
+import { SIGNING_ALGS, type SigningAlg } from './olp/keys';
 
 export interface Config {
   readonly port: number;
@@ -38,6 +39,10 @@ export interface Config {
   readonly stampMegabytesPerMinute: number;
   /** Whether to take the client address from X-Forwarded-For (only behind a trusted proxy). */
   readonly trustProxy: boolean;
+  /** Signature algorithm of new License tokens (olp/keys.ts). */
+  readonly tokenAlg: SigningAlg;
+  /** Signature algorithm of new license receipts, which never expire. */
+  readonly receiptAlg: SigningAlg;
 }
 
 const DEFAULTS = {
@@ -97,6 +102,11 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
     fail(`STAMP_MB_PER_MINUTE must be an integer of at least 11, found "${stampText}"`);
   }
 
+  const algorithm = (name: string): SigningAlg => {
+    const text = read(name) ?? 'ES256';
+    return SIGNING_ALGS.find((alg) => alg === text) ?? fail(`${name} must be one of ${SIGNING_ALGS.join(', ')}, found "${text}"`);
+  };
+
   return {
     port,
     databasePath: read('DATABASE_PATH') ?? DEFAULTS.databasePath,
@@ -111,5 +121,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
     rateLimitPerMinute,
     stampMegabytesPerMinute,
     trustProxy: ['1', 'true'].includes(read('TRUST_PROXY') ?? ''),
+    tokenAlg: algorithm('TOKEN_ALG'),
+    receiptAlg: algorithm('RECEIPT_ALG'),
   };
 }

@@ -19,7 +19,9 @@
    conformance and evaluates a use by the draft's rules, including conflicts between
    registries and territory. Minors never get a permission path.
 2. **License and pay.** A license server speaks the Open License Protocol from RSL 1.0
-   (`/olp/token`, `/olp/introspect`) and issues ES256 License tokens (`/.well-known/jwks.json`).
+   (`/olp/token`, `/olp/introspect`) and issues signed License tokens (`/.well-known/jwks.json`).
+   Tokens and receipts are signed with ES256 by default; `TOKEN_ALG` and `RECEIPT_ALG` switch
+   them to the post-quantum ML-DSA-65.
    A paid offer answers `402` with a payment request: the studio pays USDC on Solana devnet
    straight to the rights holder's wallet, with a memo holding a hash of the exact terms.
    The server holds no Solana private key. Stripe test mode exists as an interface only.

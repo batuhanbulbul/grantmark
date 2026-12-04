@@ -101,7 +101,7 @@ export function openApiDocument(config: Config) {
       },
     },
     '/.well-known/jwks.json': {
-      get: { tags: ['OLP-HCS license server'], summary: 'Public keys for License tokens and receipts (ES256)', responses: { 200: json('JWK set') } },
+      get: { tags: ['OLP-HCS license server'], summary: 'Public keys for License tokens and receipts (ES256, ML-DSA-65)', responses: { 200: json('JWK set') } },
     },
     '/v1/payments/{id}': {
       get: {

@@ -3,6 +3,7 @@ import { HCS_NAMESPACE, RSL_NAMESPACE } from '@grantmark/hcs';
 import { DEVNET_GENESIS_HASH, type ParsedTransaction, type SolanaRpc } from '@grantmark/payments';
 import { parsedTransactionFor } from '@grantmark/payments/testing';
 import { Stamper, loadTestPki, placeholderPng } from '@grantmark/stamp';
+import { decodeProtectedHeader } from 'jose';
 import { crc32 } from 'node:zlib';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp, createServices, type Services } from '../src/app';
@@ -52,12 +53,14 @@ const person = {
 let clock: Date;
 let rpc: FakeRpc;
 let services: Services;
+let db: ReturnType<typeof openDatabase>;
 let app: ReturnType<typeof createApp>;
 
 beforeEach(() => {
   clock = new Date('2026-09-20T10:00:00Z');
   rpc = new FakeRpc();
-  services = createServices(openDatabase(':memory:'), config, () => clock, { solanaRpc: rpc, signing: PKI });
+  db = openDatabase(':memory:');
+  services = createServices(db, config, () => clock, { solanaRpc: rpc, signing: PKI });
   seedPersonas(services.registry, config);
   services.registry.putSubject({ ...person, birthDate: '1985-05-05' });
   services.registry.publish(
@@ -294,6 +297,50 @@ describe('POST /v1/verify', () => {
   it('requires an image', async () => {
     const response = await app.request('/v1/verify', { method: 'POST', body: new FormData() });
     expect(response.status).toBe(400);
+  });
+});
+
+describe('POST /v1/verify with ML-DSA-65 receipts', () => {
+  const pqConfig = { ...config, receiptAlg: 'ML-DSA-65' as const };
+
+  /** The same database served again with ML-DSA-65 receipts, as after a configuration change. */
+  function switchAlgorithm() {
+    services = createServices(db, pqConfig, () => clock, { solanaRpc: rpc, signing: PKI });
+    app = createApp(services, pqConfig);
+  }
+
+  const withReceipt = async (id: string, receipt: string) =>
+    (await new Stamper(PKI).stamp({ image: placeholderPng(32, 32, 11), mimeType: 'image/png', licenseUrl: `${BASE}/v1/licenses/${id}`, receipt })).image;
+
+  it('stamps and verifies an image with an ML-DSA-65 receipt', async () => {
+    switchAlgorithm();
+    const license = await paidLicense();
+    expect(decodeProtectedHeader(services.licenses.license(license.id)!.receiptJws!).alg).toBe('ML-DSA-65');
+    const { output } = await stamped(license);
+    const result = await json(await verify(output));
+    expect(result).toMatchObject({ verdict: { status: 'licensed', warnings: [] }, receipt: { valid: true, matches_license: true }, payment: { on_chain: 'verified' } });
+  });
+
+  it('still accepts the ES256 receipt it issued before the change', async () => {
+    const license = await freeLicense();
+    const { output } = await stamped(license);
+    switchAlgorithm();
+    expect((await json(await verify(output))).receipt).toMatchObject({ valid: true, matches_license: true });
+    expect((await json(await app.request(`/v1/verify?license=${license.id}`))).receipt).toMatchObject({ valid: true });
+  });
+
+  it('does not accept another receipt in the old algorithm, even one its old key signed', async () => {
+    const license = await freeLicense();
+    const old = services.keys;
+    const genuine = services.licenses.license(license.id)!.receiptJws!;
+    const claims = JSON.parse(Buffer.from(genuine.split('.')[1]!, 'base64url').toString()) as Record<string, any>;
+    // What someone who can forge the old algorithm could make: new claims, a good signature.
+    const forged = await old.signReceipt({ ...claims, forged: true }, clock);
+    switchAlgorithm();
+    const result = await json(await verify(await withReceipt(license.id, forged)));
+    expect(result.receipt).toMatchObject({ present: true, valid: false });
+    expect(result.payment).toMatchObject({ on_chain: 'none' });
+    expect(result.verdict.warnings.join(' ')).toMatch(/receipt/i);
   });
 });
 

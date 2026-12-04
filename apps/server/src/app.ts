@@ -54,7 +54,7 @@ export function createServices(
 ): Services {
   const registry = new RegistryStore(db, now);
   const licenses = new LicenseStore(db, now);
-  const keys = new KeyStore(db, config.licenseServerUrl, now);
+  const keys = new KeyStore(db, config.licenseServerUrl, now, { tokenAlg: config.tokenAlg, receiptAlg: config.receiptAlg });
   const licensing = new LicenseService({ registry, licenses, keys, config, now });
   const payees = new PayeeStore(db);
   const payments = new PaymentStore(db, now);

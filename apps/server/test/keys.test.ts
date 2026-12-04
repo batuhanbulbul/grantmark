@@ -1,4 +1,4 @@
-import { SignJWT, decodeProtectedHeader, generateKeyPair } from 'jose';
+import { SignJWT, createLocalJWKSet, decodeProtectedHeader, generateKeyPair, jwtVerify } from 'jose';
 import { describe, expect, it } from 'vitest';
 import { openDatabase } from '../src/db';
 import { KeyStore } from '../src/olp/keys';
@@ -61,5 +61,77 @@ describe('KeyStore', () => {
     const db = openDatabase(':memory:');
     const token = await new KeyStore(db, 'https://other.example/olp').sign({ jti: 'x' }, new Date(), new Date(Date.now() + 60_000));
     expect(await new KeyStore(db, ISSUER).verify(token, new Date())).toBeUndefined();
+  });
+});
+
+describe('KeyStore with ML-DSA-65', () => {
+  const issued = new Date('2026-10-01T00:00:00Z');
+  const expires = new Date('2026-10-31T00:00:00Z');
+  const during = new Date('2026-10-02T00:00:00Z');
+  const algs = (keys: { alg?: string }[]) => keys.map((k) => k.alg).sort();
+
+  it('signs receipts with ML-DSA-65 and keeps ES256 for tokens', async () => {
+    const store = new KeyStore(openDatabase(':memory:'), ISSUER, () => issued, { receiptAlg: 'ML-DSA-65' });
+    const receipt = await store.signReceipt({ jti: 'lic_1' }, issued);
+    const token = await store.sign({ jti: 'lic_1' }, issued, expires);
+    expect(decodeProtectedHeader(receipt)).toMatchObject({ alg: 'ML-DSA-65', typ: 'grantmark-receipt+jwt' });
+    expect(decodeProtectedHeader(token)).toMatchObject({ alg: 'ES256', typ: 'JWT' });
+    expect(Buffer.from(receipt.split('.')[2]!, 'base64url')).toHaveLength(3309);
+    expect(await store.verifyReceipt(receipt)).toMatchObject({ jti: 'lic_1' });
+    expect(await store.verify(token, during)).toMatchObject({ jti: 'lic_1' });
+  });
+
+  it('publishes both public keys, and a verifier can check a receipt with them alone', async () => {
+    const store = new KeyStore(openDatabase(':memory:'), ISSUER, () => issued, { receiptAlg: 'ML-DSA-65' });
+    const { keys } = await store.jwks();
+    expect(algs(keys)).toEqual(['ES256', 'ML-DSA-65']);
+    for (const key of keys) {
+      expect(key).not.toHaveProperty('d');
+      expect(key).not.toHaveProperty('priv');
+    }
+    expect(keys.find((k) => k.alg === 'ML-DSA-65')).toMatchObject({ kty: 'AKP', use: 'sig' });
+    const receipt = await store.signReceipt({ jti: 'lic_1' }, issued);
+    const { payload } = await jwtVerify(receipt, createLocalJWKSet({ keys }), { issuer: ISSUER });
+    expect(payload.jti).toBe('lic_1');
+  });
+
+  it('uses one ML-DSA-65 key when both are set to it, and signs tokens with it', async () => {
+    const store = new KeyStore(openDatabase(':memory:'), ISSUER, () => issued, { tokenAlg: 'ML-DSA-65', receiptAlg: 'ML-DSA-65' });
+    const token = await store.sign({ jti: 'lic_1' }, issued, expires);
+    expect(decodeProtectedHeader(token)).toMatchObject({ alg: 'ML-DSA-65' });
+    expect(await store.verify(token, during)).toMatchObject({ jti: 'lic_1' });
+    expect(algs((await store.jwks()).keys)).toEqual(['ML-DSA-65']);
+  });
+
+  it('creates one key per algorithm when signatures are requested at the same time', async () => {
+    const store = new KeyStore(openDatabase(':memory:'), ISSUER, () => issued, { receiptAlg: 'ML-DSA-65' });
+    await Promise.all([store.jwks(), store.signReceipt({ jti: 'a' }, issued), store.signReceipt({ jti: 'b' }, issued), store.sign({ jti: 'c' }, issued, expires)]);
+    expect((await store.jwks()).keys).toHaveLength(2);
+  });
+
+  it('keeps verifying receipts signed before the algorithm changed, and keeps their key published', async () => {
+    const db = openDatabase(':memory:');
+    const before = new KeyStore(db, ISSUER, () => issued);
+    const old = await before.signReceipt({ jti: 'lic_old' }, issued);
+    const oldKid = (await before.jwks()).keys[0]!.kid;
+    const after = new KeyStore(db, ISSUER, () => during, { receiptAlg: 'ML-DSA-65', tokenAlg: 'ML-DSA-65' });
+    expect(await after.verifyReceipt(old)).toMatchObject({ jti: 'lic_old' });
+    expect((await after.jwks()).keys.map((k) => k.kid)).toContain(oldKid);
+    const again = new KeyStore(db, ISSUER, () => during, { receiptAlg: 'ML-DSA-65', tokenAlg: 'ML-DSA-65' });
+    expect(await again.jwks()).toEqual(await after.jwks());
+  });
+
+  it('accepts tokens only in the configured token algorithm', async () => {
+    const db = openDatabase(':memory:');
+    const old = await new KeyStore(db, ISSUER, () => issued).sign({ jti: 'lic_1' }, issued, expires);
+    const after = new KeyStore(db, ISSUER, () => during, { tokenAlg: 'ML-DSA-65' });
+    expect(await after.verify(old, during)).toBeUndefined();
+  });
+
+  it('rejects a changed ML-DSA-65 receipt', async () => {
+    const store = new KeyStore(openDatabase(':memory:'), ISSUER, () => issued, { receiptAlg: 'ML-DSA-65' });
+    const [header, , signature] = (await store.signReceipt({ jti: 'lic_1' }, issued)).split('.');
+    const changed = `${header}.${Buffer.from(JSON.stringify({ jti: 'lic_2', iss: ISSUER })).toString('base64url')}.${signature}`;
+    expect(await store.verifyReceipt(changed)).toBeUndefined();
   });
 });

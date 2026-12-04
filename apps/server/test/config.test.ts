@@ -16,8 +16,15 @@ describe('loadConfig', () => {
       demoClientId: 'demo-studio',
       rateLimitPerMinute: 60,
       stampMegabytesPerMinute: 4096,
+      tokenAlg: 'ES256',
+      receiptAlg: 'ES256',
       trustProxy: false,
     });
+  });
+
+  it('reads the signing algorithms', () => {
+    expect(loadConfig({ RECEIPT_ALG: 'ML-DSA-65' })).toMatchObject({ tokenAlg: 'ES256', receiptAlg: 'ML-DSA-65' });
+    expect(loadConfig({ TOKEN_ALG: 'ML-DSA-65' })).toMatchObject({ tokenAlg: 'ML-DSA-65', receiptAlg: 'ES256' });
   });
 
   it('reads the operator fee settings', () => {
@@ -56,6 +63,8 @@ describe('loadConfig', () => {
     ['a non-https RPC URL', { SOLANA_RPC_URL: 'http://api.devnet.solana.com' }],
     ['a stamping budget below one 10 MB image and its signature', { STAMP_MB_PER_MINUTE: '10' }],
     ['a non-numeric stamping budget', { STAMP_MB_PER_MINUTE: 'lots' }],
+    ['an unknown receipt algorithm', { RECEIPT_ALG: 'RS256' }],
+    ['an unsigned token algorithm', { TOKEN_ALG: 'none' }],
   ])('rejects %s', (_label, env) => {
     expect(() => loadConfig(env)).toThrow();
   });
