@@ -3,13 +3,11 @@
 import { Hono } from 'hono';
 import { apiError } from '../http';
 import type { ClientStore } from '../olp/clients';
-import type { LicenseStore } from '../olp/licenses';
 import { clientAuth, type ClientEnv } from '../olp/routes';
-import { paymentBody } from './body';
 import type { PaymentService } from './service';
 
-export function paymentRoutes(services: { clients: ClientStore; licenses: LicenseStore; paymentService: PaymentService }): Hono<ClientEnv> {
-  const { clients, licenses, paymentService } = services;
+export function paymentRoutes(services: { clients: ClientStore; paymentService: PaymentService }): Hono<ClientEnv> {
+  const { clients, paymentService } = services;
   const app = new Hono<ClientEnv>();
   const noStore = { 'cache-control': 'no-store' };
 
@@ -18,7 +16,7 @@ export function paymentRoutes(services: { clients: ClientStore; licenses: Licens
   app.get('/v1/payments/:id', (c) => {
     const payment = paymentService.owned(c.get('client'), c.req.param('id'));
     if (payment === undefined) return apiError(c, 404, 'not_found', 'no such payment for this client');
-    return c.json(paymentBody(payment, licenses.request(payment.licenseRequestId)!), 200, noStore);
+    return c.json(paymentService.describe(payment), 200, noStore);
   });
 
   app.post('/v1/payments/:id/transaction', async (c) => {
@@ -28,7 +26,7 @@ export function paymentRoutes(services: { clients: ClientStore; licenses: Licens
       const extra = payment.reasonCode === undefined ? {} : { reason_code: payment.reasonCode };
       return apiError(c, payment.status, payment.error, payment.description, extra, noStore);
     }
-    return c.json(paymentBody(payment, licenses.request(payment.licenseRequestId)!), 200, noStore);
+    return c.json(paymentService.describe(payment), 200, noStore);
   });
 
   return app;

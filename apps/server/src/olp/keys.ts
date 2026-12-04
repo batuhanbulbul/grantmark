@@ -5,8 +5,13 @@
  *
  * License tokens and receipts each have their own algorithm: ES256, or the post-quantum
  * ML-DSA-65 (FIPS 204; RFC 9964). Receipts never expire, so after a change of algorithm the
- * earlier key stays published and its receipts still verify. Tokens are accepted only in the
- * configured algorithm; a client whose token is refused requests a new one.
+ * earlier key stays published and its receipts still verify. A key marked inactive in the
+ * database is neither published nor accepted.
+ *
+ * This server accepts tokens only in the configured algorithm, and a receipt in another one
+ * only if it is the one it issued. The JWKS alone says neither: someone verifying offline gains
+ * nothing from a change unless they pin the token algorithm and compare such a receipt with
+ * `/v1/licenses/{id}/receipt`.
  */
 
 import type { DatabaseSync } from 'node:sqlite';
@@ -98,12 +103,13 @@ export class KeyStore {
   }
 
   /**
-   * Every public key the server has signed with, after making sure the configured ones exist.
-   * Called at startup, it also shows at once that the runtime supports the algorithms.
+   * The public keys of every active signing key, of earlier algorithms too, after making sure
+   * the configured ones exist. Called at startup, it also shows at once that the runtime
+   * supports the algorithms.
    */
   async jwks(): Promise<{ keys: JWK[] }> {
     await Promise.all([this.signingKey(this.tokenAlg), this.signingKey(this.receiptAlg)]);
-    const rows = this.db.prepare('SELECT public_jwk FROM signing_keys ORDER BY created_at, kid').all() as { public_jwk: string }[];
+    const rows = this.db.prepare('SELECT public_jwk FROM signing_keys WHERE active = 1 ORDER BY created_at, kid').all() as { public_jwk: string }[];
     return { keys: rows.map((row) => JSON.parse(row.public_jwk) as JWK) };
   }
 

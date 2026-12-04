@@ -139,6 +139,16 @@ describe('verify-record CLI', () => {
 
 describe('verify-record --require-pq-attestation', () => {
   it(
+    'also lists the algorithms of each version, which the flag does not judge',
+    () => {
+      const run = cli(EXAMPLE);
+      expect(run.output).toMatch(/version 1 signed with Ed25519/);
+      expect(run.output).toMatch(/version 2 signed with Ed25519/);
+    },
+    TIMEOUT,
+  );
+
+  it(
     'exits 1 for a valid record whose attestation is not quantum-resistant',
     () => {
       const run = cli('--require-pq-attestation', EXAMPLE);

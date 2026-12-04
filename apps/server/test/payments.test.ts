@@ -208,7 +208,7 @@ describe('POST /olp/token: retry with payment evidence', () => {
     clock = new Date(deadline + 1_000);
     const response = await token({ payment_id: id });
     expect(response.status).toBe(402);
-    expect((await json(response)).payment).toMatchObject({ status: 'requires_payment', reason: expect.stringMatching(/window has closed/) });
+    expect((await json(response)).payment).toMatchObject({ status: 'requires_payment', accepts: [], reason: expect.stringMatching(/window has closed/) });
     const tx = parsedTransactionFor(request, { signature: SIGNATURE, paidAt: new Date(deadline - 30_000) });
     rpc.finalized.set(SIGNATURE, tx);
     rpc.confirmed.set(SIGNATURE, tx);

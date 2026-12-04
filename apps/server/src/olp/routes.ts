@@ -9,7 +9,6 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { apiError } from '../http';
-import { paymentBody } from '../payments/body';
 import type { PaymentService, SettleOutcome } from '../payments/service';
 import type { StoredPayment } from '../payments/store';
 import { ClientChecksBusy, parseBasicAuth, type Client, type ClientStore } from './clients';
@@ -96,7 +95,7 @@ export async function respondToTokenRequest(
     );
   };
   const paymentRequired = (payment: StoredPayment, description: string) =>
-    apiError(c, 402, 'payment_required', description, { payment: paymentBody(payment, licenses.request(payment.licenseRequestId)!) }, NO_STORE);
+    apiError(c, 402, 'payment_required', description, { payment: paymentService.describe(payment) }, NO_STORE);
   const settled = (outcome: SettleOutcome) => {
     switch (outcome.kind) {
       case 'token':

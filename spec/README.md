@@ -78,7 +78,7 @@ ISO 3166-2, ISO 4217 and ISO 17442-2.
 | D20 | `withdrawn` and `ended` are final. When several apply to a term, the earliest wins; at the same instant `withdrawn` wins (possible only for a withdrawal recorded before the version that drops the grant; recorded after it, R13 rejects the withdrawal because the grant has ended), and among the reasons for `ended`, `dropped_by_version` comes before `valid_until_reached` and `ended_early`. | A withdrawn or ended grant cannot come back through an event or a version that takes effect later; a new grant needs a new term id. Which end rule applies (`on_withdrawal` or `on_expiry`) is settled once. |
 | D21 | A rule about the state at an event's time judges the event against the events before it in `seq` order, that is, the record as it stood when the event was recorded. The derived state uses every event. | Appending an event never makes an earlier event invalid, so a valid record stays valid as it grows. The derived state still honours a withdrawal that was received earlier but recorded later. |
 | D22 | A hand-over to another authority is signed by the transferring authority over the whole `authority_transferred` event, `prev_digest` included, and the event names the transferring authority's key set. | The signature fixes the history the successor received: every earlier event, and through their `ref_digest` every agreement version with its signatures, every payment and every binding. A successor cannot replay it on a shortened or altered history. It does not fix what the serving authority states afresh in each response and attests itself: `authority`, `example`, `as_of`, `freshness`, `term_states` (derived) and `disclosures` (checked against their commitments). |
-| D23 | The change to post-quantum signatures needs no new mechanism: parties renew their evidence with a new version, and the attestation, made for every response, covers the history. Which algorithms still count is the consumer's policy, with no date in the rules ("Algorithm transition"). Added 2026-12-04. | A date in a rule would make a record's validity depend on when it is read. A signature the authority adds over a party's old signature cannot replace the party's own; saying so is more honest than a re-signing scheme the authority runs alone. |
+| D23 | The change to post-quantum signatures needs no new mechanism: parties renew their evidence with a new version, and the attestation, made for every response, covers the history on the authority's word. Which algorithms still count is the consumer's policy, with no date in the rules ("Algorithm transition"). Added 2026-12-04. | A date in a rule would make a record's validity depend on when it is read. A signature the authority adds over a party's old signature cannot replace the party's own; saying so is more honest than a re-signing scheme the authority runs alone. |
 
 ## Signing statements
 
@@ -528,33 +528,52 @@ the subject's organization), and `cert_serial_number`, but not the hard-binding 
 A grant may run for ten years (D7), longer than the classical algorithms stay approved:
 [NIST IR 8547][nist-8547] deprecates ECDSA, EdDSA and RSA signatures after 2030 and disallows
 them after 2035. This section adds no signature type and changes no rule: R0–R20 verify a
-record the same way at any date. When a consumer stops relying on an algorithm is its policy.
+record the same way at any date. When a consumer stops relying on an algorithm, its
+*cut-off*, is its policy.
 
-Signers:
+Authorities and signers:
 
-- An authority SHOULD sign `authority_attestation` with `ML-DSA-65` when a grant of the
-  record ends after 2030. The earlier keys stay listed in its key set, as long as the record
-  holds signatures they made (step 4 under "Signing statements").
-- The signers of a new version SHOULD sign it with `ML-DSA-65` where they can. Only a new
-  version, with every signature R6 requires, renews the parties' own evidence; the authority
-  cannot do that for them. Earlier versions stay as signed.
+- An authority SHOULD sign `authority_attestation` with `ML-DSA-65` before the consumers of
+  its records stop relying on classical algorithms, by the end of 2030 at the latest. Its key
+  set keeps listing the earlier keys (step 4 under "Signing statements").
+- From the time it stops relying on an algorithm itself, an authority SHOULD record no new
+  version and no instruction of a party that rests on a signature in it. It cannot tell a
+  forged one from a real one.
+- The signers of a new version SHOULD sign it with `ML-DSA-65` where they can. A new version
+  renews the evidence of those who sign it. R6 does not require every party that a grant rests
+  on to sign again (a rights holder whose declaration is unchanged, for example), and any
+  party may sign a version once, so a renewal carries the signatures of all of them. It
+  restates only live terms: R5 rejects a withdrawn or ended one, and leaving it out needs no
+  signature. The authority cannot renew a party's evidence. Earlier versions stay as signed.
 
-A consumer that no longer relies on an algorithm:
+A consumer past its cut-off for an algorithm:
 
 1. relies on a record only when the `authority_attestation` of a fresh response (step 2 of
    "Evaluating a use") uses an algorithm it still relies on. It checks the attestation's
-   `alg` itself: the key set check passes for an earlier key too.
-2. takes no earlier signature in that algorithm as proof of who made it. What remains for
-   such a signature is the attestation's statement that the record holds it, which is the
-   authority's word, as for an `authority_managed` key; or a `timestamp_token` that the
-   consumer has verified, from before it stopped relying on the algorithm and itself signed
-   with one it still relies on, which shows that the signature existed by then.
-3. when it does not accept either for a signature a version requires, takes no permission from
-   that version's grants. Prohibitions, narrowings, suspensions and withdrawals still apply:
-   relying on them permits nothing.
+   `alg` itself, since the key set check passes for an earlier key too, and takes the
+   authority's key from a source it can still rely on: a key set fetched over a connection
+   that only the old algorithm authenticates shows no more than that algorithm does. It pins
+   the key, or fetches the set over a channel it still relies on. DID documents and
+   certificate chains are no different.
+2. takes no signature in that algorithm, whatever its `signed_at`, as proof of who made it.
+   Such a signature *counts* only when something still relied on shows that it existed before
+   the cut-off: the attestation, showing the version or event that carries it with a
+   `recorded_at` before the cut-off, which is the authority's word; or a `timestamp_token`
+   that the consumer has verified, dated before the cut-off and itself signed with an
+   algorithm it still relies on. A signature first recorded at or after the cut-off does not
+   count on the authority's word. A consumer need not accept that word at all.
+3. takes no permission from a grant of the version in force unless every signature the grant
+   rests on counts or uses an algorithm it still relies on: those on that version of the
+   participant, of the grant's licensees, of each rights holder whose `asset_rights` cover
+   it, and of the payer and payee of each compensation item it names. A party in that list
+   that did not sign the version is judged by the latest version it did sign, and only when
+   what the grant takes from that party is the same there. It does not fall back to an earlier
+   version, whose terms may have been narrowed since. A signature that does not count also
+   lifts no suspension and hands no record to another authority. Prohibitions, narrowings,
+   suspensions and withdrawals still apply: relying on them permits nothing.
 
-The reference verifier lists the algorithm of every signature. It does not verify time-stamp
-tokens.
+The reference verifier lists the algorithm of every signature. It applies none of these steps
+and does not verify time-stamp tokens.
 
 ## Privacy
 
@@ -668,8 +687,10 @@ Germany from the campaign and withdraws the voice grant by e-mail.
     commitments. They are public now so that any consumer can see the restriction and who
     must honour it.
 13. How a consumer shows, without the authority's word, that a classical signature existed
-    before its algorithm fell. `timestamp_token` has the place for it; which time-stamp
-    authorities and algorithms count, and how tokens are renewed, is open.
+    before its algorithm fell. A `timestamp_token` has a place only if it is made before the
+    signature's version or event is recorded, since the record's digests then cover it. Renewed
+    tokens, and tokens for signatures already recorded, have no place in a record. Which
+    time-stamp authorities and algorithms count is open too.
 
 ## License
 

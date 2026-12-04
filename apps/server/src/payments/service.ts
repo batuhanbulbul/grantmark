@@ -22,6 +22,7 @@ import { newId } from '../ids';
 import type { Client } from '../olp/clients';
 import type { LicenseRequest, LicenseStore } from '../olp/licenses';
 import { resourceHcrn, type LicenseService, type Refusal, type ReasonCode, type TokenForm, type TokenIssued } from '../olp/service';
+import { paymentBody } from './body';
 import { claimHash, type PayeeStore, type PaymentStore, type StoredPayment } from './store';
 
 /** How long a payment request stays open (also x402's `max_timeout_seconds`). */
@@ -175,6 +176,11 @@ export class PaymentService {
     const refusal = this.licensing.recheck(payment.licenseRequestId);
     if (refusal !== undefined) return refusal;
     return this.payments.update(id, { request: await this.provider.refreshTransaction(payment.request) });
+  }
+
+  /** The payment as its client sees it now (body.ts). */
+  describe(payment: StoredPayment) {
+    return paymentBody(payment, this.licenses.request(payment.licenseRequestId)!, this.now());
   }
 
   owned(client: Client, id: string): StoredPayment | undefined {

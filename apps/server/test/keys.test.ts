@@ -128,6 +128,19 @@ describe('KeyStore with ML-DSA-65', () => {
     expect(await after.verify(old, during)).toBeUndefined();
   });
 
+  it('neither publishes nor accepts a key the operator has retired', async () => {
+    const db = openDatabase(':memory:');
+    const before = new KeyStore(db, ISSUER, () => issued);
+    const receipt = await before.signReceipt({ jti: 'lic_1' }, issued);
+    const token = await before.sign({ jti: 'lic_1' }, issued, expires);
+    const retired = (await before.jwks()).keys[0]!.kid!;
+    db.prepare('UPDATE signing_keys SET active = 0 WHERE kid = ?').run(retired);
+    const after = new KeyStore(db, ISSUER, () => during);
+    expect((await after.jwks()).keys.map((k) => k.kid)).not.toContain(retired);
+    expect(await after.verifyReceipt(receipt)).toBeUndefined();
+    expect(await after.verify(token, during)).toBeUndefined();
+  });
+
   it('rejects a changed ML-DSA-65 receipt', async () => {
     const store = new KeyStore(openDatabase(':memory:'), ISSUER, () => issued, { receiptAlg: 'ML-DSA-65' });
     const [header, , signature] = (await store.signReceipt({ jti: 'lic_1' }, issued)).split('.');

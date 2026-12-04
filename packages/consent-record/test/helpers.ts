@@ -3,7 +3,7 @@
  * directly and use node:crypto, so the tests build and sign their inputs without the
  * verifier under test.
  */
-import { createHash, createPrivateKey, createPublicKey, sign, type KeyObject } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, sign, type KeyObject, generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { ExternalCheck, Jwk, JwkSet, Problem, Resolvers, RuleId } from '../src/index';
@@ -251,6 +251,30 @@ export function signStatement(
     kid: key.kid,
     value: `${header}..${base64url(signature)}`,
   };
+}
+
+const pqKeys = new Map<string, { privateKey: KeyObject; jwk: Jwk; kid: string }>();
+
+/** As `signStatement`, with an ML-DSA-65 key made for the signer on first use. */
+export function pqSign(
+  record: Pick<ConsentRecord, 'profile' | 'record_uri'>,
+  statement: StatementKind,
+  statementDigest: string,
+  signer: string,
+  signedAt: string,
+): Signature {
+  let key = pqKeys.get(signer);
+  if (key === undefined) {
+    const { privateKey, publicKey } = generateKeyPairSync('ml-dsa-65');
+    const { pub } = publicKey.export({ format: 'jwk' }) as { pub: string };
+    const jwk = { kty: 'AKP', alg: 'ML-DSA-65', pub } as Jwk;
+    key = { privateKey, jwk, kid: thumbprint(jwk) };
+    pqKeys.set(signer, key);
+  }
+  const header = base64url(Buffer.from(JSON.stringify({ alg: 'ML-DSA-65', b64: false, crit: ['b64'], kid: key.kid }), 'utf8'));
+  const payload = jcs({ profile: record.profile, record_uri: record.record_uri, statement, digest: statementDigest, signer, signed_at: signedAt });
+  const signature = sign(null, Buffer.from(`${header}.${payload}`, 'utf8'), key.privateKey);
+  return { signer, signed_at: signedAt, alg: 'ML-DSA-65', jwk: key.jwk, kid: key.kid, value: `${header}..${base64url(signature)}` };
 }
 
 /**

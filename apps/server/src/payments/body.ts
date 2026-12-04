@@ -7,9 +7,10 @@ import type { StoredPayment } from './store';
  * amount in base units, pay-to, memo, timeout) so an x402 adapter can be added without changing
  * clients; it lists an option only while the payment can still be made.
  */
-export function paymentBody(payment: StoredPayment, request: LicenseRequest) {
+export function paymentBody(payment: StoredPayment, request: LicenseRequest, now: Date) {
   const r = payment.request;
-  const payable = payment.status === 'requires_payment' || payment.status === 'processing';
+  const open = payment.status === 'requires_payment' || payment.status === 'processing';
+  const payable = open && now <= payment.expiresAt;
   return {
     id: payment.id,
     license_request: payment.licenseRequestId,

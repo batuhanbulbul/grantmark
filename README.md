@@ -91,6 +91,18 @@ npm run typecheck
 Tests that call the public devnet RPC are skipped unless `GRANTMARK_LIVE_DEVNET=1`. CI runs
 the type check, the tests, the web build and the Docker build.
 
+## Signature algorithms
+
+`TOKEN_ALG` and `RECEIPT_ALG` choose ES256 (the default) or ML-DSA-65. The JWKS lists the
+keys of earlier algorithms too, so that old receipts still verify. This server then accepts
+tokens only in `TOKEN_ALG`, and a receipt in another algorithm than `RECEIPT_ALG` only if it
+is the one it issued for that license. Anyone verifying offline with the JWKS has to do the
+same, or a change protects nothing: pin the token algorithm, and compare such a receipt with
+`GET /v1/licenses/{id}/receipt`.
+
+Changing `TOKEN_ALG` ends outstanding tokens. A paid licensee gets a new one by repeating its
+token request with the same `payment_id`; a free license is requested again.
+
 ## Consent authority record profile
 
 A C2PA manifest can carry a CAWG consent assertion, `cawg.consent`, whose references point

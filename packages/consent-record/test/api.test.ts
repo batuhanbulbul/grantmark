@@ -3,6 +3,7 @@ import { checkRecord, checkRecordText, toPublicView, verifyRecord } from '../src
 import type { CheckResult, ExternalCheck, Jwk, JwkSet, Resolvers, VerifyResult } from '../src/index';
 import {
   attest,
+  attestedPart,
   didKeysOf,
   didResolver,
   digest,
@@ -11,6 +12,7 @@ import {
   formatProblems,
   instructionMembers,
   keySetResolver,
+  pqSign,
   readExample,
   readExampleText,
   readKeySets,
@@ -871,5 +873,63 @@ describe('signature algorithms (spec/README.md, "Algorithm transition")', () => 
     const record = readExample();
     record.authority_attestation.value = record.agreements[0]!.signatures[0]!.value;
     expect(checkRecord(record).signatures).toEqual([]);
+  });
+});
+
+describe('renewing a record with ML-DSA-65 (spec/README.md, "Algorithm transition")', () => {
+  /**
+   * The example with a version 3 that restates version 2, signed anew with ML-DSA-65 by the
+   * signers R6 requires and by one it does not.
+   */
+  function renewed(keepWithdrawn: boolean): ConsentRecord {
+    const record = readExample();
+    const previous = record.agreements[1]!;
+    const agreement = structuredClone(previous.agreement) as unknown as Record<string, unknown> & { terms: { term_id: string }[] };
+    agreement['version'] = 3;
+    agreement['previous_version_digest'] = previous.agreement_digest.value;
+    agreement['created_at'] = '2026-10-25T10:00:00Z';
+    if (!keepWithdrawn) agreement.terms = agreement.terms.filter((term) => term.term_id !== 't-voice-ads');
+    const agreementDigest = digest(agreement);
+    const participant = pqSign(record, 'agreement', agreementDigest, PARTICIPANT, '2026-10-26T09:00:00Z');
+    participant.key_binding = { method: 'did', did_url: 'did:example:elin-marsh#key-pq', custody: 'signer_held', verified_at: '2026-10-26T09:00:30Z' };
+    const studio = pqSign(record, 'agreement', agreementDigest, 'p-twin-studio', '2026-10-26T10:00:00Z');
+    studio.key_binding = { method: 'authority_verified', custody: 'signer_held', verified_by: AUTHORITY, verified_at: '2026-10-26T08:00:00Z' };
+    // R6 does not require the representative to sign this version.
+    const agency = pqSign(record, 'agreement', agreementDigest, 'p-northlight', '2026-10-26T11:00:00Z');
+    agency.key_binding = { method: 'authority_verified', custody: 'signer_held', verified_by: AUTHORITY, verified_at: '2026-10-26T08:00:00Z' };
+    record.agreements.push({ agreement: agreement as never, agreement_digest: { ...previous.agreement_digest, value: agreementDigest }, signatures: [participant, studio, agency] });
+    const events = record.state.events;
+    events.push({
+      seq: events.length + 1,
+      type: 'version_added',
+      recorded_at: '2026-10-26T12:00:00Z',
+      effective_at: '2026-10-26T12:00:00Z',
+      actor: AUTHORITY,
+      channel: 'system',
+      version: 3,
+      ref_digest: digest(record.agreements[2]),
+      prev_digest: digest(events.at(-1)),
+    } as never);
+    for (const state of record.state['term_states'] as { status: string; version: number }[]) {
+      if (state.status !== 'withdrawn' && state.status !== 'ended') state.version = 3;
+    }
+    const { signer, signed_at } = record.authority_attestation;
+    record.authority_attestation = pqSign(record, 'record_attestation', digest(attestedPart(record)), signer, signed_at);
+    return record;
+  }
+
+  it('verifies with the withdrawn term left out and everything else unchanged', () => {
+    const result = checkRecord(renewed(false));
+    expect(result.problems, formatProblems(result.problems)).toEqual([]);
+    expect(result.signatures.filter((s) => s.quantumResistant).map((s) => s.at)).toEqual([
+      '/agreements/2/signatures/0',
+      '/agreements/2/signatures/1',
+      '/agreements/2/signatures/2',
+      '/authority_attestation',
+    ]);
+  });
+
+  it('cannot restate a withdrawn term', () => {
+    expect(rules(checkRecord(renewed(true)))).toContain('R5');
   });
 });

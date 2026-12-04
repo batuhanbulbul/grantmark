@@ -5,7 +5,8 @@
  *        [--require-pq-attestation]
  *   --public    also verify the public view (the record without `disclosures`)
  *   --key-sets  a JSON file mapping each `keys_uri` to its JWK Set, for the authority key set check
- *   --require-pq-attestation  fail a record whose authority attestation is not quantum-resistant
+ *   --require-pq-attestation  fail a record whose authority attestation is not quantum-resistant;
+ *               it judges no other signature
  *
  * Exit status: 0 when every view verifies, 1 when a problem is found, 2 on a usage or read error.
  */
@@ -64,6 +65,14 @@ async function main(args: string[]): Promise<number> {
   if (attestation !== undefined) {
     const classical = signatures.filter((s) => !s.quantumResistant).length;
     console.log(`signatures: ${signatures.length}, of which ${classical} not quantum-resistant; attestation ${attestation.alg}`);
+    const versions = new Map<number, Set<string>>();
+    for (const s of signatures) {
+      const match = /^\/agreements\/(\d+)\//.exec(s.at);
+      if (match === null) continue;
+      const version = Number(match[1]) + 1;
+      versions.set(version, (versions.get(version) ?? new Set()).add(s.alg));
+    }
+    for (const [version, algs] of versions) console.log(`  version ${version} signed with ${[...algs].join(', ')}`);
     if (requirePq && !attestation.quantumResistant) {
       ok = false;
       console.log(`the attestation is signed with ${attestation.alg}, which is not quantum-resistant`);
