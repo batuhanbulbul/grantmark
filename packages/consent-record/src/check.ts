@@ -7,7 +7,7 @@ import { checkRules } from './checker';
 import { parseText, valueProblems } from './ijson';
 import { LimitError } from './limits';
 import { schemaProblems } from './schema';
-import type { CheckResult, ExternalCheck, Jwk, Problem } from './types';
+import type { CheckResult, ExternalCheck, Jwk, Problem, SignatureAlgorithm } from './types';
 
 type Json = Record<string, unknown>;
 
@@ -16,6 +16,7 @@ export function checkRecord(record: unknown): CheckResult {
   let example = false;
   let problems: Problem[];
   let external: ExternalCheck[] = [];
+  let algorithms: SignatureAlgorithm[] = [];
   try {
     // Inside the try: a record given as a value may have members whose getters throw.
     view = isObject(record) && 'disclosures' in record ? 'full' : 'public';
@@ -23,19 +24,23 @@ export function checkRecord(record: unknown): CheckResult {
     problems = valueProblems(record);
     if (problems.length === 0) problems = schemaProblems(record);
     if (problems.length === 0) problems = checkRules(record);
-    if (problems.length === 0) external = externalChecks(record as Json);
+    if (problems.length === 0) {
+      external = externalChecks(record as Json);
+      algorithms = signatureAlgorithms(record as Json);
+    }
   } catch (error) {
     problems =
       error instanceof LimitError
         ? [{ rule: 'limit', at: '', message: error.message }]
         : [{ rule: 'internal', at: '', message: `verifier failure: ${(error as Error).message}` }];
     external = [];
+    algorithms = [];
   }
-  return { view, example, problems, external };
+  return { view, example, problems, external, signatures: algorithms };
 }
 
 export function checkRecordText(text: string | Uint8Array): CheckResult {
-  const refused = (problem: Problem): CheckResult => ({ view: 'public', example: false, problems: [problem], external: [] });
+  const refused = (problem: Problem): CheckResult => ({ view: 'public', example: false, problems: [problem], external: [], signatures: [] });
   if (typeof text !== 'string' && !(text instanceof Uint8Array)) return refused({ rule: 'R0', at: '', message: 'the record is not text' });
   let parsed: ReturnType<typeof parseText>;
   try {
@@ -43,7 +48,7 @@ export function checkRecordText(text: string | Uint8Array): CheckResult {
   } catch (error) {
     return refused({ rule: 'internal', at: '', message: `verifier failure: ${(error as Error).message}` });
   }
-  if (!parsed.ok) return { view: 'public', example: false, problems: parsed.problems, external: [] };
+  if (!parsed.ok) return { view: 'public', example: false, problems: parsed.problems, external: [], signatures: [] };
   return checkRecord(parsed.value);
 }
 
@@ -72,6 +77,13 @@ function signatures(record: Json): { at: string; sig: Json }[] {
   });
   out.push({ at: '/authority_attestation', sig: record['authority_attestation'] as Json });
   return out;
+}
+
+function signatureAlgorithms(record: Json): SignatureAlgorithm[] {
+  return signatures(record).map(({ at, sig }) => {
+    const alg = sig['alg'] as string;
+    return { at, signer: sig['signer'] as string, alg, quantumResistant: alg === 'ML-DSA-65' };
+  });
 }
 
 /**

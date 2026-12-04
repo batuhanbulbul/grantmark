@@ -13,6 +13,7 @@ export type {
   Problem,
   Resolvers,
   RuleId,
+  SignatureAlgorithm,
   Unchecked,
   VerifyResult,
 } from './types';

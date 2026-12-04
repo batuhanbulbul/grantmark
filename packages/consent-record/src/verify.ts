@@ -28,7 +28,8 @@ export async function verifyRecord(input: unknown, resolvers: Resolvers = {}): P
     if (outcome.unchecked) unchecked.push({ check, reason: outcome.unchecked });
   });
   const valid = problems.length === 0;
-  return { view: checked.view, example: checked.example, valid, complete: valid && unchecked.length === 0, problems, unchecked };
+  const signatures = valid ? checked.signatures : [];
+  return { view: checked.view, example: checked.example, valid, complete: valid && unchecked.length === 0, problems, unchecked, signatures };
 }
 
 /**

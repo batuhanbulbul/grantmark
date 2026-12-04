@@ -2,8 +2,10 @@
  * Verifies a consent authority record file.
  *
  * usage: npm run verify-record -- <record.json> [--public] [--key-sets <file.json>]
+ *        [--require-pq-attestation]
  *   --public    also verify the public view (the record without `disclosures`)
  *   --key-sets  a JSON file mapping each `keys_uri` to its JWK Set, for the authority key set check
+ *   --require-pq-attestation  fail a record whose authority attestation is not quantum-resistant
  *
  * Exit status: 0 when every view verifies, 1 when a problem is found, 2 on a usage or read error.
  */
@@ -13,15 +15,17 @@ import { toPublicView } from './check';
 import type { JwkSet, Resolvers, VerifyResult } from './types';
 import { verifyRecord } from './verify';
 
-const USAGE = 'usage: verify-record <record.json> [--public] [--key-sets <file.json>]';
+const USAGE = 'usage: verify-record <record.json> [--public] [--key-sets <file.json>] [--require-pq-attestation]';
 
 async function main(args: string[]): Promise<number> {
   let file: string | undefined;
   let keySetsFile: string | undefined;
   let publicView = false;
+  let requirePq = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--public') publicView = true;
+    else if (arg === '--require-pq-attestation') requirePq = true;
     else if (arg === '--key-sets') keySetsFile = args[++i];
     else if (arg !== undefined && !arg.startsWith('--') && file === undefined) file = arg;
     else return usage(`unexpected argument: ${arg}`);
@@ -55,6 +59,16 @@ async function main(args: string[]): Promise<number> {
     for (const u of result.unchecked) notChecked.add(`${u.check.kind} at ${u.check.at}: ${u.reason}`);
   }
   for (const line of notChecked) console.log(`not checked: ${line}`);
+  const signatures = results[0]![1].signatures;
+  const attestation = signatures.find((s) => s.at === '/authority_attestation');
+  if (attestation !== undefined) {
+    const classical = signatures.filter((s) => !s.quantumResistant).length;
+    console.log(`signatures: ${signatures.length}, of which ${classical} not quantum-resistant; attestation ${attestation.alg}`);
+    if (requirePq && !attestation.quantumResistant) {
+      ok = false;
+      console.log(`the attestation is signed with ${attestation.alg}, which is not quantum-resistant`);
+    }
+  }
   if (results[0]?.[1].example) console.log('note: example record; it conveys no consent');
   return ok ? 0 : 1;
 }

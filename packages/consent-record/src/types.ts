@@ -98,6 +98,19 @@ export type ExternalCheck =
       readonly token: string;
     };
 
+/**
+ * One signature of a record and its algorithm, for a consumer's own policy on which
+ * algorithms it still relies on (spec/README.md, "Algorithm transition").
+ */
+export interface SignatureAlgorithm {
+  /** JSON Pointer to the signature object. */
+  readonly at: string;
+  readonly signer: string;
+  readonly alg: string;
+  /** Whether the algorithm is a post-quantum one (`ML-DSA-65`). */
+  readonly quantumResistant: boolean;
+}
+
 /** Result of the offline check: everything the record itself can prove. */
 export interface CheckResult {
   /** `full` when the record carries `disclosures`, else `public`. */
@@ -108,6 +121,8 @@ export interface CheckResult {
   readonly problems: readonly Problem[];
   /** Checks that need outside data. Listed only when `problems` is empty. */
   readonly external: readonly ExternalCheck[];
+  /** Every signature of the record, in record order. Listed only when `problems` is empty. */
+  readonly signatures: readonly SignatureAlgorithm[];
 }
 
 /**
@@ -149,4 +164,6 @@ export interface VerifyResult {
    */
   readonly problems: readonly Problem[];
   readonly unchecked: readonly Unchecked[];
+  /** As in `CheckResult`; empty unless `valid`. */
+  readonly signatures: readonly SignatureAlgorithm[];
 }

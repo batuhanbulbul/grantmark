@@ -110,6 +110,11 @@ npm run verify-record -- spec/examples/digital-double.example.json --public \
 Checks that need outside data (DID resolution, X.509 chains, time-stamp tokens) are listed
 as not checked unless a resolver supplies the data.
 
+The profile accepts classical and `ML-DSA-65` signatures. The verifier lists each
+signature's algorithm, and `--require-pq-attestation` fails a record whose authority
+attestation is not post-quantum
+([Algorithm transition](spec/README.md#algorithm-transition)).
+
 The license record that the server publishes today (`/v1/licenses/{id}`) predates this
 profile: it carries the minimum set of the CAWG draft, not a record of the profile.
 

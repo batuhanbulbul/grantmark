@@ -850,3 +850,26 @@ describe('verifyRecord', () => {
     expect(didSpy).not.toHaveBeenCalled();
   });
 });
+
+describe('signature algorithms (spec/README.md, "Algorithm transition")', () => {
+  it('lists every signature of a valid record with its algorithm', () => {
+    const record = readExample();
+    const result = checkRecord(record);
+    expect(result.problems, formatProblems(result.problems)).toEqual([]);
+    expect(result.signatures.map((s) => s.at)).toEqual(signaturesOf(record).map((s) => s.at));
+    expect(result.signatures.every((s) => s.alg === 'Ed25519' && !s.quantumResistant)).toBe(true);
+    expect(result.signatures.at(-1)).toEqual({ at: '/authority_attestation', signer: AUTHORITY, alg: 'Ed25519', quantumResistant: false });
+  });
+
+  it('marks ML-DSA-65 signatures as quantum-resistant, also in verifyRecord', async () => {
+    const { record } = findValidVector('an ML-DSA-65 attestation', (r) => r.authority_attestation.alg === 'ML-DSA-65');
+    const result = await verifyRecord(record, { keySet });
+    expect(result.signatures.find((s) => s.at === '/authority_attestation')).toMatchObject({ alg: 'ML-DSA-65', quantumResistant: true });
+  });
+
+  it('lists nothing when the record has a problem', () => {
+    const record = readExample();
+    record.authority_attestation.value = record.agreements[0]!.signatures[0]!.value;
+    expect(checkRecord(record).signatures).toEqual([]);
+  });
+});

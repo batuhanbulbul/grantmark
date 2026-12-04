@@ -78,6 +78,7 @@ ISO 3166-2, ISO 4217 and ISO 17442-2.
 | D20 | `withdrawn` and `ended` are final. When several apply to a term, the earliest wins; at the same instant `withdrawn` wins (possible only for a withdrawal recorded before the version that drops the grant; recorded after it, R13 rejects the withdrawal because the grant has ended), and among the reasons for `ended`, `dropped_by_version` comes before `valid_until_reached` and `ended_early`. | A withdrawn or ended grant cannot come back through an event or a version that takes effect later; a new grant needs a new term id. Which end rule applies (`on_withdrawal` or `on_expiry`) is settled once. |
 | D21 | A rule about the state at an event's time judges the event against the events before it in `seq` order, that is, the record as it stood when the event was recorded. The derived state uses every event. | Appending an event never makes an earlier event invalid, so a valid record stays valid as it grows. The derived state still honours a withdrawal that was received earlier but recorded later. |
 | D22 | A hand-over to another authority is signed by the transferring authority over the whole `authority_transferred` event, `prev_digest` included, and the event names the transferring authority's key set. | The signature fixes the history the successor received: every earlier event, and through their `ref_digest` every agreement version with its signatures, every payment and every binding. A successor cannot replay it on a shortened or altered history. It does not fix what the serving authority states afresh in each response and attests itself: `authority`, `example`, `as_of`, `freshness`, `term_states` (derived) and `disclosures` (checked against their commitments). |
+| D23 | The change to post-quantum signatures needs no new mechanism: parties renew their evidence with a new version, and the attestation, made for every response, covers the history. Which algorithms still count is the consumer's policy, with no date in the rules ("Algorithm transition"). Added 2026-12-04. | A date in a rule would make a record's validity depend on when it is read. A signature the authority adds over a party's old signature cannot replace the party's own; saying so is more honest than a re-signing scheme the authority runs alone. |
 
 ## Signing statements
 
@@ -468,7 +469,8 @@ can apply these steps; any failure means no permission from this record.
    the record is consistent and its signatures valid. It cannot show that the authority
    recorded every instruction it received, or recorded `received_at` truthfully, and
    `authority_verified` key bindings and `authority_managed` keys rest on the authority's
-   word. An authority is known by its origin: the same-origin rule for `keys_uri` cannot tell
+   word. Which signature algorithms still count is decided here too ("Algorithm
+   transition"). An authority is known by its origin: the same-origin rule for `keys_uri` cannot tell
    apart authorities that share one.
 4. For an identity reference, `bound_actor` refers to one `cawg.identity` assertion of the
    manifest; the proposed v0.22 makes it a hashed URI (§4.3). Check that the hash matches that
@@ -520,6 +522,39 @@ the subject's organization), and `cert_serial_number`, but not the hard-binding 
   an open question.
 - An error, `404` or `410` means no permission.
 - `record_uri` SHOULD be a persistent identifier that a successor authority can redirect.
+
+## Algorithm transition
+
+A grant may run for ten years (D7), longer than the classical algorithms stay approved:
+[NIST IR 8547][nist-8547] deprecates ECDSA, EdDSA and RSA signatures after 2030 and disallows
+them after 2035. This section adds no signature type and changes no rule: R0–R20 verify a
+record the same way at any date. When a consumer stops relying on an algorithm is its policy.
+
+Signers:
+
+- An authority SHOULD sign `authority_attestation` with `ML-DSA-65` when a grant of the
+  record ends after 2030. The earlier keys stay listed in its key set, as long as the record
+  holds signatures they made (step 4 under "Signing statements").
+- The signers of a new version SHOULD sign it with `ML-DSA-65` where they can. Only a new
+  version, with every signature R6 requires, renews the parties' own evidence; the authority
+  cannot do that for them. Earlier versions stay as signed.
+
+A consumer that no longer relies on an algorithm:
+
+1. relies on a record only when the `authority_attestation` of a fresh response (step 2 of
+   "Evaluating a use") uses an algorithm it still relies on. It checks the attestation's
+   `alg` itself: the key set check passes for an earlier key too.
+2. takes no earlier signature in that algorithm as proof of who made it. What remains for
+   such a signature is the attestation's statement that the record holds it, which is the
+   authority's word, as for an `authority_managed` key; or a `timestamp_token` that the
+   consumer has verified, from before it stopped relying on the algorithm and itself signed
+   with one it still relies on, which shows that the signature existed by then.
+3. when it does not accept either for a signature a version requires, takes no permission from
+   that version's grants. Prohibitions, narrowings, suspensions and withdrawals still apply:
+   relying on them permits nothing.
+
+The reference verifier lists the algorithm of every signature. It does not verify time-stamp
+tokens.
 
 ## Privacy
 
@@ -632,6 +667,9 @@ Germany from the campaign and withdraws the voice grant by e-mail.
 12. Whether `biometric_identifiers.kinds` and `holder` should be withheld behind
     commitments. They are public now so that any consumer can see the restriction and who
     must honour it.
+13. How a consumer shows, without the authority's word, that a classical signature existed
+    before its algorithm fell. `timestamp_token` has the place for it; which time-stamp
+    authorities and algorithms count, and how tokens are renewed, is open.
 
 ## License
 
@@ -644,6 +682,7 @@ or the [Creative Commons Attribution 4.0 International License][cc-by-4], at you
 [cc-by-4]: https://creativecommons.org/licenses/by/4.0/
 [apache-2]: https://www.apache.org/licenses/LICENSE-2.0
 [cawg-2026-10-05]: https://cawg.io/meeting-notes/2026-10-05/
+[nist-8547]: https://csrc.nist.gov/pubs/ir/8547/final
 [ny-s9832]: https://legislation.nysenate.gov/pdf/bills/2023/S9832
 [ny-a2249]: https://nyassembly.gov/leg/?default_fld=&leg_video=&bn=A02249&term=2025&Summary=Y&Actions=Y&Text=Y
 [no-fakes]: https://www.congress.gov/bill/119th-congress/senate-bill/4591

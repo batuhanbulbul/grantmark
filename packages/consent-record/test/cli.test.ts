@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { REPO_ROOT, exampleKey, findCase, isUtf8, readKeySets } from './helpers';
+import { REPO_ROOT, exampleKey, findCase, findValidVector, isUtf8, readKeySets } from './helpers';
 
 // The CLI: `<record.json>` checks the full view; `--public` also checks the public view;
 // `--key-sets <file>` runs the authority key set checks with key sets keyed by keys_uri.
@@ -132,6 +132,29 @@ describe('verify-record CLI', () => {
       const run = cli('--key-sets', path, EXAMPLE);
       expect(run.status, run.output).toBe(1);
       expect(run.output).toContain('R20');
+    },
+    TIMEOUT,
+  );
+});
+
+describe('verify-record --require-pq-attestation', () => {
+  it(
+    'exits 1 for a valid record whose attestation is not quantum-resistant',
+    () => {
+      const run = cli('--require-pq-attestation', EXAMPLE);
+      expect(run.status, run.output).toBe(1);
+      expect(run.output).toContain('full view: OK');
+      expect(run.output).toMatch(/attestation.*Ed25519.*not quantum-resistant/);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'accepts an ML-DSA-65 attestation',
+    () => {
+      const vector = findValidVector('an ML-DSA-65 attestation', (r) => r.authority_attestation.alg === 'ML-DSA-65');
+      const run = cli('--require-pq-attestation', vectorPath(vector.vector.file));
+      expect(run.status, run.output).toBe(0);
     },
     TIMEOUT,
   );
