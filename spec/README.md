@@ -534,8 +534,9 @@ record the same way at any date. When a consumer stops relying on an algorithm, 
 Authorities and signers:
 
 - An authority SHOULD sign `authority_attestation` with `ML-DSA-65` before the consumers of
-  its records stop relying on classical algorithms, by the end of 2030 at the latest. Its key
-  set keeps listing the earlier keys (step 4 under "Signing statements").
+  its records stop relying on classical algorithms, by the end of 2030 at the latest, and an
+  authority that hands a record over SHOULD sign the hand-over with it. Its key set keeps
+  listing the earlier keys (step 4 under "Signing statements").
 - From the time it stops relying on an algorithm itself, an authority SHOULD record no new
   version and no instruction of a party that rests on a signature in it. It cannot tell a
   forged one from a real one.
@@ -557,20 +558,25 @@ A consumer past its cut-off for an algorithm:
    certificate chains are no different.
 2. takes no signature in that algorithm, whatever its `signed_at`, as proof of who made it.
    Such a signature *counts* only when something still relied on shows that it existed before
-   the cut-off: the attestation, showing the version or event that carries it with a
+   the cut-off: the attestation, showing the version event or event that records it with a
    `recorded_at` before the cut-off, which is the authority's word; or a `timestamp_token`
    that the consumer has verified, dated before the cut-off and itself signed with an
    algorithm it still relies on. A signature first recorded at or after the cut-off does not
-   count on the authority's word. A consumer need not accept that word at all.
+   count on the authority's word. For what was recorded before a hand-over, that word is the
+   successor's, which gains from the hand-over; only a response of the predecessor kept from
+   that time shows more. A consumer need not accept an authority's word at all.
 3. takes no permission from a grant of the version in force unless every signature the grant
    rests on counts or uses an algorithm it still relies on: those on that version of the
-   participant, of the grant's licensees, of each rights holder whose `asset_rights` cover
-   it, and of the payer and payee of each compensation item it names. A party in that list
-   that did not sign the version is judged by the latest version it did sign, and only when
-   what the grant takes from that party is the same there. It does not fall back to an earlier
-   version, whose terms may have been narrowed since. A signature that does not count also
-   lifts no suspension and hands no record to another authority. Prohibitions, narrowings,
-   suspensions and withdrawals still apply: relying on them permits nothing.
+   participant, of the grant's licensees, of the rights holder that declares an asset grant
+   (`declared_by`), and of the payer and payee of each compensation item it names. A party in
+   that list that did not sign the version is judged by the latest version up to it that the
+   party did sign, and only when what the grant takes from that party is unchanged since, as
+   R6 compares versions. It does not fall back to an earlier version of the grant: the version
+   in force replaced it. A signature that does not count also lifts no suspension and hands no
+   record to another authority. Prohibitions, narrowings, suspensions and withdrawals still
+   apply, as they take permission away; where a withdrawal or an `end_earlier` rests on a
+   signature that does not count, the consumer applies whichever of `on_withdrawal` and
+   `on_expiry` allows less.
 
 The reference verifier lists the algorithm of every signature. It applies none of these steps
 and does not verify time-stamp tokens.
