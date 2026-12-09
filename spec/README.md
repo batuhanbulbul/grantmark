@@ -139,6 +139,47 @@ names, and it decodes to exactly `{"alg": <alg>, "b64": false, "crit": ["b64"], 
    that cannot fetch a key set cannot check that signature; how a key set outlives its
    authority is open question 11.
 
+5. for a signature with a `timestamp_token`, verifies the token against time-stamping
+   authorities that it trusts, as an RFC 3161 token (RFC 5652 SignedData, RFC 5816 for the
+   signing certificate), and takes its time from `genTime`. The token counts only if all of
+   this holds:
+   - it is DER (a verifier need not check that the members of a `SET OF` are in sorted order,
+     or that a `genTime` fraction has no trailing zero), its `eContentType` is
+     `id-ct-TSTInfo`, and it has one signer;
+   - its message imprint is SHA-256 of the signature's decoded octets;
+   - the signer's certificate is among the certificates of the token or is a trusted
+     certificate, and chains to a trusted one through certificates each valid at `genTime`,
+     with every issuer a CA that may sign certificates and a path length constraint, the
+     trusted certificate's included, kept;
+   - the signer's certificate has an extended key usage extension that is critical and
+     contains only `id-kp-timeStamping`, and a key usage extension, if it has one, that
+     allows `digitalSignature` or `nonRepudiation`;
+   - the signed attributes carry the content type, the message digest of the `TSTInfo`
+     (matching it), and the signing certificate (RFC 5816) matching the signer's certificate by hash
+     and, if given, by issuer and serial number;
+   - the signature over the signed attributes verifies with the signer's key.
+
+   A verifier does not check revocation, name constraints or policy constraints here, and
+   does not use a certificate that has a critical extension other than basic constraints, key
+   usage, extended key usage and subject key identifier; a consumer that needs those checks
+   applies them itself. The signature algorithms of a token and of its certificates are
+   RSASSA-PKCS1-v1_5 with SHA-256, SHA-384 or SHA-512 (`RS256`, `RS384`, `RS512`, keys of 2048
+   to 4096 bits with a public exponent that R7 allows), ECDSA only with the hash of its curve
+   (`ES256` with P-256 and SHA-256, `ES384` with P-384 and SHA-384, `ES512` with P-521 and
+   SHA-512), `Ed25519` with SHA-512, and `ML-DSA-44`, `ML-DSA-65` and `ML-DSA-87`; another
+   algorithm, such as RSASSA-PSS, leaves the token unchecked. (A record's own `alg` has no
+   `ES512`, `RS*` or `ML-DSA-44` and `ML-DSA-87`; the consumer maps its cut-offs onto these
+   names.) The verifier reports the time, the algorithm of the token's signature and the algorithm of the
+   signature on each certificate from the time-stamping certificate up to, but not including,
+   the trusted one, so that the consumer can apply "Algorithm transition". It reads the time
+   from `genTime` and does not apply the token's `accuracy`. It may leave a token unchecked
+   that goes beyond limits it documents; the reference verifier's are in `LIMITS`: the size of
+   a token, the number of tokens and of trusted certificates per record, at most 8
+   certificates in a token, and a number of signature checks while building chains. A token it cannot verify, or has no
+   authority to verify it against, leaves the signature's check unchecked and the record not
+   fully verified. It does not make the record invalid, since a token only helps a signature
+   count.
+
 A verifier may resolve no more key sets and DID URLs for one record than a number it
 documents; it resolves the serving authority's key set first. It then cannot check the
 signatures that need the others, as when it cannot fetch a key set, and does not report the
@@ -560,8 +601,8 @@ A consumer past its cut-off for an algorithm:
    Such a signature *counts* only when something still relied on shows that it existed before
    the cut-off: the attestation, showing the version event or event that records it with a
    `recorded_at` before the cut-off, which is the authority's word; or a `timestamp_token`
-   that the consumer has verified, dated before the cut-off and itself signed with an
-   algorithm it still relies on. A signature first recorded at or after the cut-off does not
+   that the consumer has verified, dated before the cut-off and itself signed, with each
+   certificate of its chain up to the trusted one, with algorithms it still relies on. A signature first recorded at or after the cut-off does not
    count on the authority's word. For what was recorded before a hand-over, that word is the
    successor's, which gains from the hand-over; only a response of the predecessor kept from
    that time, attested with an algorithm the consumer still relies on, shows more. A consumer
@@ -579,8 +620,9 @@ A consumer past its cut-off for an algorithm:
    withdrawal or an `end_earlier` rests on a signature that does not count, the consumer
    applies, member by member, whichever of `on_withdrawal` and `on_expiry` allows less.
 
-The reference verifier lists the algorithm of every signature. It applies none of these steps
-and does not verify time-stamp tokens.
+The reference verifier lists the algorithm of every signature, and verifies time-stamp tokens
+against time-stamping authorities that its caller supplies (step 5 under "Signing
+statements"). It applies none of these steps.
 
 ## Privacy
 
@@ -697,7 +739,11 @@ Germany from the campaign and withdraws the voice grant by e-mail.
     before its algorithm fell. A `timestamp_token` has a place only if it is made before the
     signature's version or event is recorded, since the record's digests then cover it. Renewed
     tokens, and tokens for signatures already recorded, have no place in a record. Which
-    time-stamp authorities and algorithms count is open too.
+    time-stamp authorities count is the consumer's choice and has no list here. Open too: how
+    a token is checked for revocation of its authority's key after the fact, and which
+    authorities will sign with ML-DSA. Today a token that avoids every classical signature
+    needs one; a token with a classical signature helps only while the consumer still relies
+    on that algorithm.
 
 ## License
 
