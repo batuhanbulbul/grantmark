@@ -104,6 +104,11 @@ function keySetsByAuthority(record: Json): Map<string, string> {
   return map;
 }
 
+/** The signature of a detached compact JWS `<header>..<signature>`, still base64url. */
+function signatureOctets(value: string): string {
+  return value.slice(value.indexOf('..') + 2);
+}
+
 function externalChecks(record: Json): ExternalCheck[] {
   const keySets = keySetsByAuthority(record);
   const out: ExternalCheck[] = [];
@@ -121,7 +126,7 @@ function externalChecks(record: Json): ExternalCheck[] {
       out.push({ kind: 'x509', at, x5c: binding['x5c'] as string[], signedAt: sig['signed_at'] as string, kid, jwk });
     }
     if (typeof sig['timestamp_token'] === 'string') {
-      out.push({ kind: 'timestamp_token', at, token: sig['timestamp_token'] });
+      out.push({ kind: 'timestamp_token', at, token: sig['timestamp_token'], signature: signatureOctets(sig['value'] as string) });
     }
   }
   return out;

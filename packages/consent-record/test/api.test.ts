@@ -106,6 +106,48 @@ function deepObject(depth: number): unknown {
   return value;
 }
 
+/**
+ * Resolvers that fail with values a careless catch would trip over: null, an object without a
+ * prototype (no toString), an Error whose message throws, and an object whose toString throws;
+ * each thrown and each as a rejection. verifyRecord must still resolve.
+ */
+function oddThrows<R extends (uri: string) => Promise<unknown>>(): [string, R][] {
+  const errorWithThrowingMessage = () => {
+    const error = new Error('placeholder');
+    Object.defineProperty(error, 'message', {
+      get() {
+        throw new Error('the message cannot be read');
+      },
+    });
+    return error;
+  };
+  const throwingToString = () => ({
+    toString() {
+      throw new Error('cannot be a string');
+    },
+  });
+  const values: [string, () => unknown][] = [
+    ['null', () => null],
+    ['an object without a prototype', () => Object.create(null)],
+    ['an Error whose message getter throws', errorWithThrowingMessage],
+    ['an object whose toString throws', throwingToString],
+  ];
+  return values.flatMap(([name, value]): [string, R][] => [
+    [
+      `throws ${name}`,
+      (() => {
+        throw value();
+      }) as unknown as R,
+    ],
+    [
+      `rejects with ${name}`,
+      (async () => {
+        throw value();
+      }) as unknown as R,
+    ],
+  ]);
+}
+
 function deepArray(depth: number): unknown {
   let value: unknown = [];
   for (let i = 0; i < depth; i++) value = [value];
@@ -316,7 +358,8 @@ describe('external checks', () => {
     record.authority_attestation.timestamp_token = TOKEN;
     const result = checkRecord(record);
     expect(result.problems, formatProblems(result.problems)).toEqual([]);
-    expect(result.external).toContainEqual({ kind: 'timestamp_token', at: '/authority_attestation', token: TOKEN });
+    const signature = record.authority_attestation.value.split('..')[1];
+    expect(result.external).toContainEqual({ kind: 'timestamp_token', at: '/authority_attestation', token: TOKEN, signature });
     expect(result.external.filter((check) => check.at === '/authority_attestation')).toHaveLength(2);
   });
 
@@ -715,6 +758,7 @@ describe('verifyRecord', () => {
           throw new Error('network down');
         },
       ],
+      ...oddThrows<NonNullable<Resolvers['keySet']>>(),
     ] as [string, NonNullable<Resolvers['keySet']>][])(
       'leaves the check unchecked when the resolver %s',
       async (_name, resolver) => {
@@ -800,6 +844,7 @@ describe('verifyRecord', () => {
           throw new Error('no DID method');
         },
       ],
+      ...oddThrows<NonNullable<Resolvers['did']>>(),
     ] as [string, NonNullable<Resolvers['did']>][])('leaves the check unchecked when the resolver %s', async (_name, did) => {
       const result = await verifyRecord(readExample(), { keySet, did });
       expectConsistent(result);
@@ -825,7 +870,7 @@ describe('verifyRecord', () => {
     for (const entry of result.unchecked) expect(entry.check.kind).toBe('x509');
   });
 
-  it('always leaves timestamp_token checks unchecked', async () => {
+  it('leaves timestamp_token checks unchecked without trusted time-stamping authorities', async () => {
     const record = readExample();
     record.authority_attestation.timestamp_token = TOKEN;
     const result = await verifyRecord(record, { keySet, did: participantDid });
@@ -833,7 +878,7 @@ describe('verifyRecord', () => {
     expect(result.valid).toBe(true);
     expect(result.complete).toBe(false);
     expect(result.unchecked.map((entry) => entry.check)).toEqual([
-      { kind: 'timestamp_token', at: '/authority_attestation', token: TOKEN },
+      { kind: 'timestamp_token', at: '/authority_attestation', token: TOKEN, signature: record.authority_attestation.value.split('..')[1] },
     ]);
   });
 

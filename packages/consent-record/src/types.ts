@@ -91,11 +91,16 @@ export type ExternalCheck =
       readonly kid: string;
       readonly jwk: Jwk;
     }
-  /** An RFC 3161 time-stamp token over the signature. */
+  /**
+   * An RFC 3161 time-stamp token over the signature: `token` is the record's standard base64
+   * DER, `signature` the signature's own octets as the record carries them (base64url, the
+   * part of `value` after `..`). The token's message imprint is the SHA-256 of those octets.
+   */
   | {
       readonly kind: 'timestamp_token';
       readonly at: string;
       readonly token: string;
+      readonly signature: string;
     };
 
 /**
@@ -140,6 +145,43 @@ export interface Resolvers {
   readonly keySet?: (keysUri: string) => Promise<JwkSet | undefined>;
   /** The public key of the verification method that `didUrl` names. */
   readonly did?: (didUrl: string) => Promise<Jwk | undefined>;
+  /**
+   * The time-stamp authorities the consumer trusts: X.509 certificates, each standard base64
+   * DER. A certificate is a trust anchor whether it is a root, an intermediate or the
+   * time-stamping certificate itself. Without any, no time-stamp token is verified. Entries
+   * that are not certificates are ignored, and at most `LIMITS.timestampAnchors` are read.
+   */
+  readonly timestampTrust?: readonly string[];
+}
+
+/** A time-stamp token that `verifyRecord` verified (spec/README.md, verifier step 5). */
+export interface VerifiedTimestamp {
+  /** JSON Pointer to the signature object the token is on. */
+  readonly at: string;
+  /** The token's `genTime`, as an ISO 8601 UTC instant with milliseconds (`2026-12-09T10:11:12.345Z`). */
+  readonly time: string;
+  /**
+   * The algorithm of the token's signature: `ES256`, `ES384` or `ES512` (ECDSA), `RS256`,
+   * `RS384` or `RS512` (RSASSA-PKCS1-v1_5), `Ed25519`, `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`.
+   */
+  readonly alg: string;
+  /**
+   * The algorithm of the signature on each certificate from the time-stamping certificate up
+   * to, but not including, the trusted certificate it chains to, named as `alg` is; empty
+   * when the time-stamping certificate is itself trusted. A consumer that has stopped relying
+   * on an algorithm must look at these as well as at `alg`. As in a record, `ES256`,
+   * `ES384` and `ES512` mean ECDSA with P-256 and SHA-256, P-384 and SHA-384, and P-521 and
+   * SHA-512; any other pairing is not verified.
+   */
+  readonly chain: readonly string[];
+  /**
+   * The token's signature and every signature in `chain` are ML-DSA.
+   */
+  readonly quantumResistant: boolean;
+  /** The subject of the time-stamping certificate: its RDNs in the certificate's order, as `O=Name`, joined by `, `. */
+  readonly tsa: string;
+  /** The TSA policy OID of the token, dotted decimal. */
+  readonly policy: string;
 }
 
 export interface Unchecked {
@@ -166,4 +208,9 @@ export interface VerifyResult {
   readonly unchecked: readonly Unchecked[];
   /** As in `CheckResult`; empty unless `valid`. */
   readonly signatures: readonly SignatureAlgorithm[];
+  /**
+   * The time-stamp tokens that were verified, in record order; empty unless `valid`. A token
+   * that is not listed here is in `unchecked`.
+   */
+  readonly timestamps: readonly VerifiedTimestamp[];
 }

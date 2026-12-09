@@ -1,25 +1,27 @@
 /**
  * The offline check plus the external checks that resolvers can run: authority key sets
- * (verifier step 4 of spec/README.md) and DID resolution (step 3). A check that cannot run
- * is reported in `unchecked`, never passed silently.
+ * (verifier step 4 of spec/README.md), DID resolution (step 3) and time-stamp tokens against
+ * the authorities the caller trusts (step 5). A check that cannot run is reported in
+ * `unchecked`, never passed silently.
  */
 import { checkRecord, checkRecordText } from './check';
 import { thumbprint, verificationKeyProblem } from './jws';
 import { LIMITS } from './limits';
-import type { ExternalCheck, Jwk, JwkSet, Problem, Resolvers, Unchecked, VerifyResult } from './types';
+import { loadTrust, TokenError, verifyToken, type TimestampTrust } from './timestamp';
+import type { ExternalCheck, Jwk, JwkSet, Problem, Resolvers, Unchecked, VerifiedTimestamp, VerifyResult } from './types';
 
 export async function verifyRecord(input: unknown, resolvers: Resolvers = {}): Promise<VerifyResult> {
   const checked = typeof input === 'string' || input instanceof Uint8Array ? checkRecordText(input) : checkRecord(input);
   const problems: Problem[] = [...checked.problems];
   const unchecked: Unchecked[] = [];
-  const cache: Cache = { keySets: new Map(), dids: new Map(), asked: 0 };
+  const cache: Cache = { keySets: new Map(), dids: new Map(), asked: 0, timestamps: 0 };
   const external = checked.external;
   const outcomes = new Array<Outcome>(external.length);
   for (const i of resolutionOrder(external)) {
     try {
       outcomes[i] = await run(external[i]!, resolvers, cache);
     } catch (error) {
-      outcomes[i] = { unchecked: `resolver failed: ${(error as Error).message}` };
+      outcomes[i] = { unchecked: `resolver failed: ${reasonOf(error)}` };
     }
   }
   external.forEach((check, i) => {
@@ -29,7 +31,17 @@ export async function verifyRecord(input: unknown, resolvers: Resolvers = {}): P
   });
   const valid = problems.length === 0;
   const signatures = valid ? checked.signatures : [];
-  return { view: checked.view, example: checked.example, valid, complete: valid && unchecked.length === 0, problems, unchecked, signatures };
+  const timestamps = valid ? outcomes.flatMap((outcome) => (outcome.timestamp ? [outcome.timestamp] : [])) : [];
+  return { view: checked.view, example: checked.example, valid, complete: valid && unchecked.length === 0, problems, unchecked, signatures, timestamps };
+}
+
+/** What a thrown value says, without throwing again (a getter or `toString` may). */
+function reasonOf(error: unknown): string {
+  try {
+    return error instanceof Error ? error.message : String(error);
+  } catch {
+    return 'it threw a value that cannot be read';
+  }
 }
 
 /**
@@ -41,6 +53,10 @@ interface Cache {
   readonly keySets: Map<string, Promise<ReadonlySet<string> | undefined>>;
   readonly dids: Map<string, Promise<DidKey | undefined>>;
   asked: number;
+  /** Time-stamp tokens taken up so far, at most `LIMITS.timestamps`. */
+  timestamps: number;
+  /** The trusted time-stamp authorities, read at the first token: `null` when there are none. */
+  trust?: TimestampTrust | null;
 }
 
 /** The key a DID URL resolves to: why it may not verify signatures, or its thumbprint. */
@@ -52,6 +68,7 @@ interface DidKey {
 interface Outcome {
   readonly problem?: Problem;
   readonly unchecked?: string;
+  readonly timestamp?: VerifiedTimestamp;
 }
 
 async function run(
@@ -98,8 +115,17 @@ async function run(
     }
     case 'x509':
       return { unchecked: 'X.509 certificate chains are not checked in this version' };
-    case 'timestamp_token':
-      return { unchecked: 'RFC 3161 time-stamp tokens are not checked in this version' };
+    case 'timestamp_token': {
+      if (cache.trust === undefined) cache.trust = loadTrust(resolvers.timestampTrust) ?? null;
+      if (cache.trust === null) return { unchecked: 'no trusted time-stamp authority was given' };
+      if (cache.timestamps >= LIMITS.timestamps) return { unchecked: `the record has more than ${LIMITS.timestamps} time-stamp tokens` };
+      cache.timestamps += 1;
+      try {
+        return { timestamp: verifyToken(check.at, check.token, check.signature, cache.trust) };
+      } catch (error) {
+        return { unchecked: error instanceof TokenError ? error.message : 'the token could not be verified' };
+      }
+    }
   }
 }
 

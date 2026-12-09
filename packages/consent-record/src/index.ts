@@ -3,7 +3,8 @@
  * a record against the JSON Schema and the validation rules R0–R20: signatures, digests,
  * the event chain, the derived state and the disclosures. Checks that need outside data
  * (authority key sets, DIDs, X.509 chains, time-stamp tokens) are listed, and run when a
- * resolver is given; a record is fully verified only when none is left unchecked.
+ * resolver or, for time-stamp tokens, a trusted authority is given; a record is fully
+ * verified only when none is left unchecked.
  */
 export type {
   CheckResult,
@@ -15,6 +16,7 @@ export type {
   RuleId,
   SignatureAlgorithm,
   Unchecked,
+  VerifiedTimestamp,
   VerifyResult,
 } from './types';
 
@@ -35,8 +37,8 @@ export { checkRecordText } from './check';
 
 /**
  * `checkRecord` (or `checkRecordText` for a string or bytes), then the external checks the
- * resolvers can run. X.509 chains and time-stamp tokens are not checked in this version and
- * always appear in `unchecked`. Never rejects.
+ * resolvers can run, and the time-stamp tokens that `Resolvers.timestampTrust` allows. X.509
+ * chains are not checked in this version and always appear in `unchecked`. Never rejects.
  */
 export { verifyRecord } from './verify';
 

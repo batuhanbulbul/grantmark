@@ -397,7 +397,8 @@ export function expectedExternalChecks(record: ConsentRecord): ExternalCheck[] {
       checks.push({ kind: 'x509', at, x5c: binding.x5c, signedAt: signature.signed_at, kid, jwk });
     }
     if (signature.timestamp_token !== undefined) {
-      checks.push({ kind: 'timestamp_token', at, token: signature.timestamp_token });
+      const octets = signature.value.slice(signature.value.indexOf('..') + 2);
+      checks.push({ kind: 'timestamp_token', at, token: signature.timestamp_token, signature: octets });
     }
   }
   return sortChecks(checks);

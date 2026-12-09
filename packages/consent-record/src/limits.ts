@@ -34,6 +34,18 @@ export const LIMITS = {
    * asked for first.
    */
   resolutions: 64,
+  /** Time-stamp tokens one `verifyRecord` call verifies; the others are left unchecked. */
+  timestamps: 64,
+  /** Octets of a decoded time-stamp token; a larger one is left unchecked. */
+  timestampBytes: 128 * 1024,
+  /** Trust anchors read from `Resolvers.timestampTrust`; the others are ignored. */
+  timestampAnchors: 64,
+  /** Certificates in one time-stamp token; a token with more is left unchecked. */
+  timestampCertificates: 8,
+  /** Signature checks that building the certificate chains of one token takes at most. */
+  timestampChainChecksPerToken: 32,
+  /** The same, for all the tokens of one `verifyRecord` call. */
+  timestampChainChecksPerCall: 256,
 } as const;
 
 /** A check stopped at a limit of `LIMITS`. */
