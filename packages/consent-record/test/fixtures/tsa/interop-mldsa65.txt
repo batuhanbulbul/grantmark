@@ -1,0 +1,13 @@
+Version: 1
+Policy OID: 2.999.1.3
+Hash Algorithm: sha256
+Message data:
+    0000 - b5 2e d9 27 50 f6 e3 c9-73 f2 20 1a e7 38 52 6b   ...'P...s. ..8Rk
+    0010 - e7 91 0e 76 60 28 f2 bc-4d 14 79 f2 ab 40 f6 b8   ...v`(..M.y..@..
+Serial number: 0x04
+Time stamp: Dec  9 13:15:10 2026 GMT
+Accuracy: unspecified
+Ordering: no
+Nonce: unspecified
+TSA: unspecified
+Extensions:

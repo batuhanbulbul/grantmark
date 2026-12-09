@@ -1,0 +1,17 @@
+TEST MATERIAL ONLY. Every certificate and private key in this folder was made for the tests of
+packages/consent-record and is public. Never trust these certificates or use these keys outside
+tests: anyone can sign with them.
+
+  NAME.crt             certificates (PEM), "O=Grantmark Test PKI"
+  NAME.p8              their private keys (PKCS #8, PEM)
+  pki.cnf, make-pki.sh how they were made (OpenSSL 3.5); the tests do not run the script
+  interop-*            time-stamp tokens that OpenSSL made with these keys over the signatures of
+                       interop-record.json, a copy of the fictional example record
+                       (spec/examples), and OpenSSL's text report of each; the record carries
+                       all but interop-ecdsa-sha384, which must not count
+  interop-tsa.cnf, interop-record.ts, make-interop.sh
+                       how they were made; the tests do not run them
+
+The tests make more certificates of their own at run time (tsa-helpers.ts), with these keys
+and keys they make. The policy OIDs of the tokens and certificates are under 2.999, the arc for
+examples.

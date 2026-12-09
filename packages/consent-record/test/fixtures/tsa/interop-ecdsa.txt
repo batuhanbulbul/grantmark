@@ -1,0 +1,13 @@
+Version: 1
+Policy OID: 2.999.1.2
+Hash Algorithm: sha256
+Message data:
+    0000 - 9f 4c c1 d3 ef e0 8c a7-97 a7 50 26 f4 d6 85 21   .L........P&...!
+    0010 - b0 24 c9 b5 22 b5 b3 9e-8d 68 28 9d db 84 18 24   .$.."....h(....$
+Serial number: 0x03
+Time stamp: Dec  9 13:15:09.728 2026 GMT
+Accuracy: unspecified
+Ordering: no
+Nonce: unspecified
+TSA: DirName:/O=Grantmark Test PKI/CN=Test ECDSA TSA
+Extensions:

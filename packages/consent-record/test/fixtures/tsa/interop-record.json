@@ -1,0 +1,1339 @@
+{
+  "profile": "https://grantmark.example/spec/consent-authority-record/0.2.0",
+  "example": true,
+  "record_uri": "https://authority.example/v1/consent-records/car_example_0001",
+  "authority": {
+    "id": "https://authority.example",
+    "name": "Example Consent Authority (fictional)",
+    "contact": "mailto:consent@authority.example",
+    "keys_uri": "https://authority.example/.well-known/jwks.json",
+    "continuity": {
+      "policy_uri": "https://authority.example/continuity",
+      "successor_authority": "https://successor-authority.example",
+      "escrow": "A signed export of every record goes to an independent escrow agent each night and is released to the successor authority if this authority stops operating."
+    }
+  },
+  "agreements": [
+    {
+      "agreement": {
+        "profile": "https://grantmark.example/spec/consent-authority-record/0.2.0",
+        "record_uri": "https://authority.example/v1/consent-records/car_example_0001",
+        "authority_id": "https://authority.example",
+        "version": 1,
+        "created_at": "2026-09-14T10:00:00Z",
+        "language": "en",
+        "jurisdictions": [
+          "US-NY",
+          "DK"
+        ],
+        "parties": [
+          {
+            "party_id": "p-elin",
+            "roles": [
+              "participant",
+              "payee"
+            ],
+            "type": "person",
+            "display_name": {
+              "commitment": "OlebXUFEOZtaQ91mxlP7e6teuwGuj-n3LbE6VJ8Vqrg"
+            },
+            "identifiers": [
+              {
+                "scheme": "human_consent_id",
+                "value": {
+                  "commitment": "QXJwTANs6sxMcS6OIjM-F7VTsv5Kp2zeLUr6UWAIjZQ"
+                }
+              }
+            ],
+            "verification": {
+              "identity_verified": true,
+              "adult": true,
+              "method": "identity_document_check",
+              "verified_at": "2026-09-14T10:05:00Z",
+              "verified_by": "https://authority.example"
+            },
+            "identity_binding": [
+              {
+                "method": "did",
+                "value": "did:example:elin-marsh"
+              }
+            ]
+          },
+          {
+            "party_id": "p-northlight",
+            "roles": [
+              "authorized_representative"
+            ],
+            "type": "organization",
+            "display_name": "Northlight Model Management (fictional example agency)",
+            "identifiers": [
+              {
+                "scheme": "domain",
+                "value": "northlight.example"
+              }
+            ],
+            "represents": "p-elin",
+            "authorization_basis": "representation_agreement",
+            "authorization_evidence": {
+              "alg": "sha-256",
+              "value": "KefcyBSsXu_yWCStm35IsCvxVO4yRsEMBBMDi-0RVOw"
+            }
+          },
+          {
+            "party_id": "p-twin-studio",
+            "roles": [
+              "licensee",
+              "payer",
+              "rights_holder"
+            ],
+            "type": "organization",
+            "display_name": "Example Twin Studio (fictional example studio)",
+            "identifiers": [
+              {
+                "scheme": "domain",
+                "value": "twinstudio.example"
+              }
+            ]
+          },
+          {
+            "party_id": "p-outerwear",
+            "roles": [
+              "sublicensee"
+            ],
+            "type": "organization",
+            "display_name": "Example Outerwear Co. (fictional example brand)",
+            "identifiers": [
+              {
+                "scheme": "domain",
+                "value": "outerwear.example"
+              }
+            ]
+          }
+        ],
+        "consent_document": {
+          "title": {
+            "commitment": "O1ls07A-c-I7EhafNBnqqZeiBA6WHV-NMEuvi1QxUZw"
+          },
+          "language": "en",
+          "media_type": "application/pdf",
+          "digest": {
+            "alg": "sha-256",
+            "value": "fiRdx-VPxpfayfseFjkmrXmopjrAM1bWi_EN3t9sLO0"
+          },
+          "presented_at": "2026-09-14T10:00:00Z",
+          "signed_at": "2026-09-16T09:12:00Z",
+          "separate_document": true
+        },
+        "terms": [
+          {
+            "term_id": "t-likeness-campaign",
+            "kind": "grant",
+            "consent_domain": "identity",
+            "identity_attributes": [
+              "likeness",
+              "movement"
+            ],
+            "uses": [
+              "replica.create",
+              "media.generate"
+            ],
+            "purpose": {
+              "description": "Images and short videos of the participant wearing the Example Outerwear Co. Fjell parka line, for the brand's autumn/winter 2027 online shop and social media campaign.",
+              "categories": [
+                "advertising",
+                "e_commerce"
+              ]
+            },
+            "scope": {
+              "media_types": [
+                "image",
+                "video"
+              ],
+              "channels": [
+                "e_commerce",
+                "social",
+                "web"
+              ],
+              "territories": {
+                "include": [
+                  "US",
+                  "CA",
+                  "GB",
+                  "DK",
+                  "SE",
+                  "NO",
+                  "DE"
+                ]
+              },
+              "exclusivity": "non_exclusive",
+              "sublicensing": {
+                "allowed": true,
+                "to": [
+                  "p-outerwear"
+                ],
+                "limited_to": "Publishing finished assets only. The sublicensee may not generate new media."
+              },
+              "max_assets": 60,
+              "named_works": [
+                "Example Outerwear Co. Fjell parka, autumn/winter 2027 campaign"
+              ],
+              "prohibited_contexts": [
+                "political",
+                "adult",
+                "tobacco_alcohol_gambling",
+                "health_claims"
+              ]
+            },
+            "licensees": [
+              "p-twin-studio"
+            ],
+            "valid_from": "2026-10-01T00:00:00Z",
+            "valid_until": "2027-10-01T00:00:00Z",
+            "withdrawal_right": true,
+            "compensation": [
+              "c-campaign-fee"
+            ]
+          },
+          {
+            "term_id": "t-voice-ads",
+            "kind": "grant",
+            "consent_domain": "identity",
+            "identity_attributes": [
+              "voice"
+            ],
+            "uses": [
+              "replica.create",
+              "media.generate"
+            ],
+            "purpose": {
+              "description": "Up to ten video ads of at most 30 seconds in which the participant's synthetic voice reads the Fjell product description, for US social media.",
+              "categories": [
+                "advertising"
+              ]
+            },
+            "scope": {
+              "media_types": [
+                "video",
+                "audio"
+              ],
+              "channels": [
+                "social"
+              ],
+              "territories": {
+                "include": [
+                  "US"
+                ]
+              },
+              "exclusivity": "non_exclusive",
+              "sublicensing": {
+                "allowed": true,
+                "to": [
+                  "p-outerwear"
+                ],
+                "limited_to": "Publishing finished ads only."
+              },
+              "max_assets": 10,
+              "named_works": [
+                "Example Outerwear Co. Fjell parka, autumn/winter 2027 campaign"
+              ],
+              "prohibited_contexts": [
+                "political",
+                "adult"
+              ]
+            },
+            "licensees": [
+              "p-twin-studio"
+            ],
+            "valid_from": "2026-10-01T00:00:00Z",
+            "valid_until": "2027-04-01T00:00:00Z",
+            "withdrawal_right": true,
+            "compensation": [
+              "c-voice-per-ad"
+            ],
+            "end_of_use": {
+              "on_expiry": {
+                "existing_assets": {
+                  "action": "remove",
+                  "within_days": 30
+                },
+                "replica": {
+                  "action": "delete",
+                  "within_days": 30
+                },
+                "source_captures": {
+                  "action": "delete",
+                  "within_days": 30
+                }
+              },
+              "on_withdrawal": {
+                "existing_assets": {
+                  "action": "remove",
+                  "within_days": 7
+                },
+                "replica": {
+                  "action": "delete",
+                  "within_days": 7
+                },
+                "source_captures": {
+                  "action": "delete",
+                  "within_days": 7
+                }
+              },
+              "withdrawal_channels": [
+                "authority_portal",
+                "email",
+                "via_representative"
+              ]
+            }
+          },
+          {
+            "term_id": "t-no-training",
+            "kind": "prohibition",
+            "consent_domain": "identity",
+            "identity_attributes": [
+              "name",
+              "image",
+              "likeness",
+              "voice",
+              "movement",
+              "mannerisms",
+              "persona"
+            ],
+            "uses": [
+              "model.train",
+              "media.alter"
+            ],
+            "valid_from": "2026-10-01T00:00:00Z",
+            "notes": "No party may train other AI models on the participant's attributes or alter existing recordings of the participant with AI. This prohibition has no end."
+          },
+          {
+            "term_id": "t-asset-no-tdm",
+            "kind": "prohibition",
+            "consent_domain": "asset",
+            "declared_by": "p-twin-studio",
+            "uses": [
+              "cawg.ai_generative_training",
+              "cawg.ai_training",
+              "cawg.data_mining"
+            ],
+            "valid_from": "2026-10-01T00:00:00Z",
+            "notes": "Assets made under this agreement may not be used for AI training or data mining. This prohibition has no end."
+          }
+        ],
+        "compensation": [
+          {
+            "compensation_id": "c-campaign-fee",
+            "model": "flat_fee",
+            "amount": {
+              "commitment": "EAIXt-1NV09kSoEGIM50X4MR_0jpnBI80s59EF1UbpQ"
+            },
+            "payer": "p-twin-studio",
+            "payee": "p-elin",
+            "due_by": "2026-10-15T00:00:00Z",
+            "description": "Creation of the digital replica and up to 60 campaign assets."
+          },
+          {
+            "compensation_id": "c-voice-per-ad",
+            "model": "per_asset",
+            "amount": {
+              "commitment": "Oa-3X1vtVaX1NCYDaO_5CtFBzJ2TLWz5f9G8daQ5_LQ"
+            },
+            "basis": "per published video ad that uses the synthetic voice",
+            "cap": {
+              "commitment": "beMSsmrh2ro_08jTAxBqB6iSr3QBlZ0MgYMmcsd-ueQ"
+            },
+            "payer": "p-twin-studio",
+            "payee": "p-elin",
+            "description": "Paid within 30 days after each ad is first published."
+          }
+        ],
+        "end_of_use": {
+          "on_expiry": {
+            "existing_assets": {
+              "action": "remove",
+              "within_days": 30
+            },
+            "replica": {
+              "action": "delete",
+              "within_days": 30
+            },
+            "source_captures": {
+              "action": "delete",
+              "within_days": 30
+            }
+          },
+          "on_withdrawal": {
+            "existing_assets": {
+              "action": "remove",
+              "within_days": 14
+            },
+            "replica": {
+              "action": "delete",
+              "within_days": 14
+            },
+            "source_captures": {
+              "action": "delete",
+              "within_days": 14
+            }
+          },
+          "withdrawal_channels": [
+            "authority_portal",
+            "email",
+            "via_representative"
+          ]
+        },
+        "biometric_identifiers": {
+          "held_by_authority": false,
+          "restriction": "no_use_unrelated_to_engagement",
+          "collected_in_engagement": true,
+          "kinds": [
+            "face_geometry",
+            "body_scan",
+            "voiceprint"
+          ],
+          "holder": "p-twin-studio",
+          "delete_by": "2027-10-31T00:00:00Z",
+          "statement": "Example Twin Studio derives face geometry, a body scan and a voiceprint from its capture session to build the replica. It uses them only for this engagement and deletes them by the date given. The consent authority never receives them."
+        },
+        "asset_rights": [
+          {
+            "rights_holder": "p-twin-studio",
+            "posture": "all_rights_reserved",
+            "contact": "mailto:licensing@twinstudio.example"
+          }
+        ],
+        "retention": {
+          "disclosures_until": "2033-10-01T00:00:00Z",
+          "record_until": null
+        }
+      },
+      "agreement_digest": {
+        "alg": "sha-256",
+        "canonicalization": "jcs-rfc8785",
+        "value": "q2vh59ZkPJi-jksNzB125PGkkYivw_N3K1pkmw_2VXQ"
+      },
+      "signatures": [
+        {
+          "signer": "p-elin",
+          "signed_at": "2026-09-16T09:12:00Z",
+          "alg": "Ed25519",
+          "jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "MBcTMEUq1tTJgEsIFZmy8tUtP7GYJ1dW2VSYn9BtNi0"
+          },
+          "kid": "RxlMLwQFE83W0QGPLJpvxJFAkHI3JXzIBgByp2mtd4o",
+          "key_binding": {
+            "method": "did",
+            "did_url": "did:example:elin-marsh#key-1",
+            "custody": "signer_held",
+            "verified_at": "2026-09-16T09:12:30Z"
+          },
+          "value": "eyJhbGciOiJFZDI1NTE5IiwiYjY0IjpmYWxzZSwiY3JpdCI6WyJiNjQiXSwia2lkIjoiUnhsTUx3UUZFODNXMFFHUExKcHZ4SkZBa0hJM0pYeklCZ0J5cDJtdGQ0byJ9..ckaatC8UyYt5X6Oiyx48On5e07J9kHoYl40ERCYzW9hMKimM37_mJl6f8orwLFUkrhrHfioWciVToovboo_hDA",
+          "timestamp_token": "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"
+        },
+        {
+          "signer": "p-northlight",
+          "signed_at": "2026-09-16T11:40:00Z",
+          "alg": "Ed25519",
+          "jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "zhzW2avU6jABdyQM-K53SDIsAnsYSohtzfK-2z3VU7w"
+          },
+          "kid": "tJR1-kyjlQ-RaIPiK0u5deL0Vs9yP_uP4I4b0NLWKDI",
+          "key_binding": {
+            "method": "authority_verified",
+            "custody": "signer_held",
+            "verified_by": "https://authority.example",
+            "verified_at": "2026-09-02T09:00:00Z"
+          },
+          "value": "eyJhbGciOiJFZDI1NTE5IiwiYjY0IjpmYWxzZSwiY3JpdCI6WyJiNjQiXSwia2lkIjoidEpSMS1reWpsUS1SYUlQaUswdTVkZUwwVnM5eVBfdVA0STRiME5MV0tESSJ9..xaOuhSsvfbg4t-OU8Iie2jLF6YzqT-7Rz69EesuOS-usB77wcINgbd2Va_JLfi_8-U9xied9AgeKj7HER7wgAQ"
+        },
+        {
+          "signer": "p-twin-studio",
+          "signed_at": "2026-09-16T15:03:00Z",
+          "alg": "Ed25519",
+          "jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "AIo70I087Zj8EqAgUzxNnw8LVzimxtQ2uIx8YtypliA"
+          },
+          "kid": "hTxIzdsWfygLKB3KNYVoxLWjP08sDs9jQjdwTuYAiAM",
+          "key_binding": {
+            "method": "authority_verified",
+            "custody": "signer_held",
+            "verified_by": "https://authority.example",
+            "verified_at": "2026-08-20T09:00:00Z"
+          },
+          "value": "eyJhbGciOiJFZDI1NTE5IiwiYjY0IjpmYWxzZSwiY3JpdCI6WyJiNjQiXSwia2lkIjoiaFR4SXpkc1dmeWdMS0IzS05ZVm94TFdqUDA4c0RzOWpRamR3VHVZQWlBTSJ9..Rw_E_zCkFkWNUGTY8MDaUJ4xpvN4J8XEQFzL6ryhIxooDVgxahISrlEiyVODS-DCPwl17QPW1t8tdcbUAmxLCA"
+        }
+      ]
+    },
+    {
+      "agreement": {
+        "profile": "https://grantmark.example/spec/consent-authority-record/0.2.0",
+        "record_uri": "https://authority.example/v1/consent-records/car_example_0001",
+        "authority_id": "https://authority.example",
+        "version": 2,
+        "previous_version_digest": "q2vh59ZkPJi-jksNzB125PGkkYivw_N3K1pkmw_2VXQ",
+        "created_at": "2026-10-09T10:00:00Z",
+        "language": "en",
+        "jurisdictions": [
+          "US-NY",
+          "DK"
+        ],
+        "parties": [
+          {
+            "party_id": "p-elin",
+            "roles": [
+              "participant",
+              "payee"
+            ],
+            "type": "person",
+            "display_name": {
+              "commitment": "ozJurJhYJ_LPuzDhlbaXcRsojlIz0_Zcz7rQ25bfG20"
+            },
+            "identifiers": [
+              {
+                "scheme": "human_consent_id",
+                "value": {
+                  "commitment": "yjg2tx1sNXFglLeKC7EWgQ3dkWtFyI1AMnXyvpBW9GQ"
+                }
+              }
+            ],
+            "verification": {
+              "identity_verified": true,
+              "adult": true,
+              "method": "identity_document_check",
+              "verified_at": "2026-09-14T10:05:00Z",
+              "verified_by": "https://authority.example"
+            },
+            "identity_binding": [
+              {
+                "method": "did",
+                "value": "did:example:elin-marsh"
+              }
+            ]
+          },
+          {
+            "party_id": "p-northlight",
+            "roles": [
+              "authorized_representative"
+            ],
+            "type": "organization",
+            "display_name": "Northlight Model Management (fictional example agency)",
+            "identifiers": [
+              {
+                "scheme": "domain",
+                "value": "northlight.example"
+              }
+            ],
+            "represents": "p-elin",
+            "authorization_basis": "representation_agreement",
+            "authorization_evidence": {
+              "alg": "sha-256",
+              "value": "KefcyBSsXu_yWCStm35IsCvxVO4yRsEMBBMDi-0RVOw"
+            }
+          },
+          {
+            "party_id": "p-twin-studio",
+            "roles": [
+              "licensee",
+              "payer",
+              "rights_holder"
+            ],
+            "type": "organization",
+            "display_name": "Example Twin Studio (fictional example studio)",
+            "identifiers": [
+              {
+                "scheme": "domain",
+                "value": "twinstudio.example"
+              }
+            ]
+          },
+          {
+            "party_id": "p-outerwear",
+            "roles": [
+              "sublicensee"
+            ],
+            "type": "organization",
+            "display_name": "Example Outerwear Co. (fictional example brand)",
+            "identifiers": [
+              {
+                "scheme": "domain",
+                "value": "outerwear.example"
+              }
+            ]
+          }
+        ],
+        "consent_document": {
+          "title": {
+            "commitment": "dO_P5WySHmoLFJlF2PjXObp2E3JVl623xRxlB5sUD0M"
+          },
+          "language": "en",
+          "media_type": "application/pdf",
+          "digest": {
+            "alg": "sha-256",
+            "value": "AdRXJUbXlBiRjJP_SC6rbY9eoQxiqx05_B_tCSJHzCE"
+          },
+          "presented_at": "2026-10-09T10:00:00Z",
+          "signed_at": "2026-10-12T10:00:00Z",
+          "separate_document": true
+        },
+        "terms": [
+          {
+            "term_id": "t-likeness-campaign",
+            "kind": "grant",
+            "consent_domain": "identity",
+            "identity_attributes": [
+              "likeness",
+              "movement"
+            ],
+            "uses": [
+              "replica.create",
+              "media.generate"
+            ],
+            "purpose": {
+              "description": "Images and short videos of the participant wearing the Example Outerwear Co. Fjell parka line, for the brand's autumn/winter 2027 online shop, social media campaign and printed lookbook.",
+              "categories": [
+                "advertising",
+                "e_commerce"
+              ]
+            },
+            "scope": {
+              "media_types": [
+                "image",
+                "video"
+              ],
+              "channels": [
+                "e_commerce",
+                "social",
+                "web",
+                "print"
+              ],
+              "territories": {
+                "include": [
+                  "US",
+                  "CA",
+                  "GB",
+                  "DK",
+                  "SE",
+                  "NO",
+                  "DE"
+                ]
+              },
+              "exclusivity": "non_exclusive",
+              "sublicensing": {
+                "allowed": true,
+                "to": [
+                  "p-outerwear"
+                ],
+                "limited_to": "Publishing finished assets only. The sublicensee may not generate new media."
+              },
+              "max_assets": 80,
+              "named_works": [
+                "Example Outerwear Co. Fjell parka, autumn/winter 2027 campaign",
+                "Example Outerwear Co. Fjell autumn/winter 2027 printed lookbook"
+              ],
+              "prohibited_contexts": [
+                "political",
+                "adult",
+                "tobacco_alcohol_gambling",
+                "health_claims"
+              ]
+            },
+            "licensees": [
+              "p-twin-studio"
+            ],
+            "valid_from": "2026-10-01T00:00:00Z",
+            "valid_until": "2027-10-01T00:00:00Z",
+            "withdrawal_right": true,
+            "compensation": [
+              "c-campaign-fee",
+              "c-print-fee"
+            ]
+          },
+          {
+            "term_id": "t-voice-ads",
+            "kind": "grant",
+            "consent_domain": "identity",
+            "identity_attributes": [
+              "voice"
+            ],
+            "uses": [
+              "replica.create",
+              "media.generate"
+            ],
+            "purpose": {
+              "description": "Up to ten video ads of at most 30 seconds in which the participant's synthetic voice reads the Fjell product description, for US social media.",
+              "categories": [
+                "advertising"
+              ]
+            },
+            "scope": {
+              "media_types": [
+                "video",
+                "audio"
+              ],
+              "channels": [
+                "social"
+              ],
+              "territories": {
+                "include": [
+                  "US"
+                ]
+              },
+              "exclusivity": "non_exclusive",
+              "sublicensing": {
+                "allowed": true,
+                "to": [
+                  "p-outerwear"
+                ],
+                "limited_to": "Publishing finished ads only."
+              },
+              "max_assets": 10,
+              "named_works": [
+                "Example Outerwear Co. Fjell parka, autumn/winter 2027 campaign"
+              ],
+              "prohibited_contexts": [
+                "political",
+                "adult"
+              ]
+            },
+            "licensees": [
+              "p-twin-studio"
+            ],
+            "valid_from": "2026-10-01T00:00:00Z",
+            "valid_until": "2027-04-01T00:00:00Z",
+            "withdrawal_right": true,
+            "compensation": [
+              "c-voice-per-ad"
+            ],
+            "end_of_use": {
+              "on_expiry": {
+                "existing_assets": {
+                  "action": "remove",
+                  "within_days": 30
+                },
+                "replica": {
+                  "action": "delete",
+                  "within_days": 30
+                },
+                "source_captures": {
+                  "action": "delete",
+                  "within_days": 30
+                }
+              },
+              "on_withdrawal": {
+                "existing_assets": {
+                  "action": "remove",
+                  "within_days": 7
+                },
+                "replica": {
+                  "action": "delete",
+                  "within_days": 7
+                },
+                "source_captures": {
+                  "action": "delete",
+                  "within_days": 7
+                }
+              },
+              "withdrawal_channels": [
+                "authority_portal",
+                "email",
+                "via_representative"
+              ]
+            }
+          },
+          {
+            "term_id": "t-no-training",
+            "kind": "prohibition",
+            "consent_domain": "identity",
+            "identity_attributes": [
+              "name",
+              "image",
+              "likeness",
+              "voice",
+              "movement",
+              "mannerisms",
+              "persona"
+            ],
+            "uses": [
+              "model.train",
+              "media.alter"
+            ],
+            "valid_from": "2026-10-01T00:00:00Z",
+            "notes": "No party may train other AI models on the participant's attributes or alter existing recordings of the participant with AI. This prohibition has no end."
+          },
+          {
+            "term_id": "t-asset-no-tdm",
+            "kind": "prohibition",
+            "consent_domain": "asset",
+            "declared_by": "p-twin-studio",
+            "uses": [
+              "cawg.ai_generative_training",
+              "cawg.ai_training",
+              "cawg.data_mining"
+            ],
+            "valid_from": "2026-10-01T00:00:00Z",
+            "notes": "Assets made under this agreement may not be used for AI training or data mining. This prohibition has no end."
+          }
+        ],
+        "compensation": [
+          {
+            "compensation_id": "c-campaign-fee",
+            "model": "flat_fee",
+            "amount": {
+              "commitment": "cwGyB-IJi5aiE29TuKsC1BIBeVXlezxeeU7tsiE-Ttc"
+            },
+            "payer": "p-twin-studio",
+            "payee": "p-elin",
+            "due_by": "2026-10-15T00:00:00Z",
+            "description": "Creation of the digital replica and up to 60 campaign assets."
+          },
+          {
+            "compensation_id": "c-voice-per-ad",
+            "model": "per_asset",
+            "amount": {
+              "commitment": "10if9CPFuHuUvr32Pjqvwz-fyEI5lCdu3IyoqYqut7I"
+            },
+            "basis": "per published video ad that uses the synthetic voice",
+            "cap": {
+              "commitment": "Cu8J8NBiP3NZn-K9PWNSm4v5r8T1zsqSr3sM38-UeZs"
+            },
+            "payer": "p-twin-studio",
+            "payee": "p-elin",
+            "description": "Paid within 30 days after each ad is first published."
+          },
+          {
+            "compensation_id": "c-print-fee",
+            "model": "flat_fee",
+            "amount": {
+              "commitment": "YGKqRw_36Z8wUG7kxgqOjrtr12lUAK1NcpsQkq_xvIo"
+            },
+            "payer": "p-twin-studio",
+            "payee": "p-elin",
+            "due_by": "2026-11-15T00:00:00Z",
+            "description": "Print use in the lookbook and up to 20 more assets."
+          }
+        ],
+        "end_of_use": {
+          "on_expiry": {
+            "existing_assets": {
+              "action": "remove",
+              "within_days": 30
+            },
+            "replica": {
+              "action": "delete",
+              "within_days": 30
+            },
+            "source_captures": {
+              "action": "delete",
+              "within_days": 30
+            }
+          },
+          "on_withdrawal": {
+            "existing_assets": {
+              "action": "remove",
+              "within_days": 14
+            },
+            "replica": {
+              "action": "delete",
+              "within_days": 14
+            },
+            "source_captures": {
+              "action": "delete",
+              "within_days": 14
+            }
+          },
+          "withdrawal_channels": [
+            "authority_portal",
+            "email",
+            "via_representative"
+          ]
+        },
+        "biometric_identifiers": {
+          "held_by_authority": false,
+          "restriction": "no_use_unrelated_to_engagement",
+          "collected_in_engagement": true,
+          "kinds": [
+            "face_geometry",
+            "body_scan",
+            "voiceprint"
+          ],
+          "holder": "p-twin-studio",
+          "delete_by": "2027-10-31T00:00:00Z",
+          "statement": "Example Twin Studio derives face geometry, a body scan and a voiceprint from its capture session to build the replica. It uses them only for this engagement and deletes them by the date given. The consent authority never receives them."
+        },
+        "asset_rights": [
+          {
+            "rights_holder": "p-twin-studio",
+            "posture": "all_rights_reserved",
+            "contact": "mailto:licensing@twinstudio.example"
+          }
+        ],
+        "retention": {
+          "disclosures_until": "2033-10-01T00:00:00Z",
+          "record_until": null
+        }
+      },
+      "agreement_digest": {
+        "alg": "sha-256",
+        "canonicalization": "jcs-rfc8785",
+        "value": "N2dAZKEeAzuDZNLth7Tb12XV7osDpimH2FR3Aeb9orc"
+      },
+      "signatures": [
+        {
+          "signer": "p-elin",
+          "signed_at": "2026-10-12T10:00:00Z",
+          "alg": "Ed25519",
+          "jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "MBcTMEUq1tTJgEsIFZmy8tUtP7GYJ1dW2VSYn9BtNi0"
+          },
+          "kid": "RxlMLwQFE83W0QGPLJpvxJFAkHI3JXzIBgByp2mtd4o",
+          "key_binding": {
+            "method": "did",
+            "did_url": "did:example:elin-marsh#key-1",
+            "custody": "signer_held",
+            "verified_at": "2026-10-12T10:00:30Z"
+          },
+          "value": "eyJhbGciOiJFZDI1NTE5IiwiYjY0IjpmYWxzZSwiY3JpdCI6WyJiNjQiXSwia2lkIjoiUnhsTUx3UUZFODNXMFFHUExKcHZ4SkZBa0hJM0pYeklCZ0J5cDJtdGQ0byJ9..1R_eH-bPY4Je4tVOOYTH52jk7tmE3nEhwkslyVC_Z4BrYY584SS-Y-ydlLDUdbqyxa0_EaM2inmmWTh3eIo1Ag"
+        },
+        {
+          "signer": "p-twin-studio",
+          "signed_at": "2026-10-12T14:00:00Z",
+          "alg": "Ed25519",
+          "jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "AIo70I087Zj8EqAgUzxNnw8LVzimxtQ2uIx8YtypliA"
+          },
+          "kid": "hTxIzdsWfygLKB3KNYVoxLWjP08sDs9jQjdwTuYAiAM",
+          "key_binding": {
+            "method": "authority_verified",
+            "custody": "signer_held",
+            "verified_by": "https://authority.example",
+            "verified_at": "2026-08-20T09:00:00Z"
+          },
+          "value": "eyJhbGciOiJFZDI1NTE5IiwiYjY0IjpmYWxzZSwiY3JpdCI6WyJiNjQiXSwia2lkIjoiaFR4SXpkc1dmeWdMS0IzS05ZVm94TFdqUDA4c0RzOWpRamR3VHVZQWlBTSJ9..utcszoRja30G-Rq0YHCXED9MubKOTMdKiXZb8ni-m3mZGv1zH5RjtrymvX-QHsbhTQBMDiMOgjRgW6bdKTI7AA"
+        }
+      ]
+    }
+  ],
+  "state": {
+    "as_of": "2026-10-27T12:00:00Z",
+    "freshness": {
+      "max_age_seconds": 86400,
+      "next_change_at": "2027-10-01T00:00:00Z"
+    },
+    "term_states": [
+      {
+        "term_id": "t-likeness-campaign",
+        "status": "in_force",
+        "since": "2026-10-01T00:00:00Z",
+        "version": 2,
+        "narrowed": true,
+        "effective": {
+          "uses": [
+            "replica.create",
+            "media.generate"
+          ],
+          "identity_attributes": [
+            "likeness",
+            "movement"
+          ],
+          "scope": {
+            "media_types": [
+              "image",
+              "video"
+            ],
+            "channels": [
+              "e_commerce",
+              "social",
+              "web",
+              "print"
+            ],
+            "territories": {
+              "include": [
+                "US",
+                "CA",
+                "GB",
+                "DK",
+                "SE",
+                "NO"
+              ]
+            },
+            "exclusivity": "non_exclusive",
+            "sublicensing": {
+              "allowed": true,
+              "to": [
+                "p-outerwear"
+              ],
+              "limited_to": "Publishing finished assets only. The sublicensee may not generate new media."
+            },
+            "max_assets": 80,
+            "named_works": [
+              "Example Outerwear Co. Fjell parka, autumn/winter 2027 campaign",
+              "Example Outerwear Co. Fjell autumn/winter 2027 printed lookbook"
+            ],
+            "prohibited_contexts": [
+              "political",
+              "adult",
+              "tobacco_alcohol_gambling",
+              "health_claims"
+            ]
+          },
+          "licensees": [
+            "p-twin-studio"
+          ],
+          "valid_from": "2026-10-01T00:00:00Z",
+          "valid_until": "2027-10-01T00:00:00Z"
+        }
+      },
+      {
+        "term_id": "t-voice-ads",
+        "status": "withdrawn",
+        "since": "2026-10-22T16:40:00Z",
+        "version": 2,
+        "narrowed": false,
+        "effective": {
+          "uses": [
+            "replica.create",
+            "media.generate"
+          ],
+          "identity_attributes": [
+            "voice"
+          ],
+          "scope": {
+            "media_types": [
+              "video",
+              "audio"
+            ],
+            "channels": [
+              "social"
+            ],
+            "territories": {
+              "include": [
+                "US"
+              ]
+            },
+            "exclusivity": "non_exclusive",
+            "sublicensing": {
+              "allowed": true,
+              "to": [
+                "p-outerwear"
+              ],
+              "limited_to": "Publishing finished ads only."
+            },
+            "max_assets": 10,
+            "named_works": [
+              "Example Outerwear Co. Fjell parka, autumn/winter 2027 campaign"
+            ],
+            "prohibited_contexts": [
+              "political",
+              "adult"
+            ]
+          },
+          "licensees": [
+            "p-twin-studio"
+          ],
+          "valid_from": "2026-10-01T00:00:00Z",
+          "valid_until": "2027-04-01T00:00:00Z"
+        }
+      },
+      {
+        "term_id": "t-no-training",
+        "status": "in_force",
+        "since": "2026-10-01T00:00:00Z",
+        "version": 2,
+        "narrowed": false
+      },
+      {
+        "term_id": "t-asset-no-tdm",
+        "status": "in_force",
+        "since": "2026-10-01T00:00:00Z",
+        "version": 2,
+        "narrowed": false
+      }
+    ],
+    "events": [
+      {
+        "seq": 1,
+        "type": "issued",
+        "recorded_at": "2026-09-16T15:05:00Z",
+        "effective_at": "2026-09-16T15:05:00Z",
+        "actor": "https://authority.example",
+        "channel": "system",
+        "version": 1,
+        "ref_digest": "Mf80hFTBMSc4Dio3_9uCzQR00hyd0SSsb5sG2A6p2IM",
+        "note": "All required signatures received; version 1 takes effect.",
+        "prev_digest": null
+      },
+      {
+        "seq": 2,
+        "type": "payment_recorded",
+        "recorded_at": "2026-10-02T09:00:00Z",
+        "received_at": "2026-10-02T08:58:00Z",
+        "effective_at": "2026-10-01T14:20:00Z",
+        "actor": "p-twin-studio",
+        "channel": "authority_portal",
+        "ref": "pay-0001",
+        "ref_digest": "Am8fjN_O-By6zon6dWFt8vsGzlJH9SxP7ACy14AZkT4",
+        "prev_digest": "dvT-vDsUWDkP1Pgd0oWh7D1FAah-G1SutKxWvnq7Un8"
+      },
+      {
+        "seq": 3,
+        "type": "payment_confirmed",
+        "recorded_at": "2026-10-03T07:45:00Z",
+        "received_at": "2026-10-03T07:44:30Z",
+        "effective_at": "2026-10-03T07:44:30Z",
+        "actor": "p-elin",
+        "channel": "authority_portal",
+        "ref": "pay-0001",
+        "prev_digest": "wRnNZsbYbSw_Wrt8uwjj8-JYi3iZalxIDYKwB5XPTQY"
+      },
+      {
+        "seq": 4,
+        "type": "asset_bound",
+        "recorded_at": "2026-10-06T13:10:00Z",
+        "received_at": "2026-10-06T13:09:20Z",
+        "effective_at": "2026-10-06T13:10:00Z",
+        "actor": "https://authority.example",
+        "channel": "api",
+        "ref": "bind-0001",
+        "ref_digest": "b_vjjIpaDm949wqI11N5_wjUIv9TomyIW5gp98Kk000",
+        "prev_digest": "vORYcjkXBkVQ8Blahpw-9gnwB91Bq3eh8cT0bk-rNOQ"
+      },
+      {
+        "seq": 5,
+        "type": "version_added",
+        "recorded_at": "2026-10-12T14:05:00Z",
+        "effective_at": "2026-10-12T14:05:00Z",
+        "actor": "https://authority.example",
+        "channel": "system",
+        "version": 2,
+        "ref_digest": "O_mt3UzXCjJYa7rggstvfDempbVpbpaDEwqZN3EhdI8",
+        "note": "Amendment 1 signed by all required signers; version 2 takes effect.",
+        "prev_digest": "A0_VadLy5J3XmYEvO4FrHH4tnqSDkL3FgCmJX4a7HEc"
+      },
+      {
+        "seq": 6,
+        "type": "narrowed",
+        "recorded_at": "2026-10-14T08:30:00Z",
+        "received_at": "2026-10-14T08:29:45Z",
+        "effective_at": "2026-10-14T08:30:00Z",
+        "actor": "p-elin",
+        "channel": "authority_portal",
+        "term_ids": [
+          "t-likeness-campaign"
+        ],
+        "narrowing": {
+          "remove_territories": [
+            "DE"
+          ]
+        },
+        "note": "The participant removed Germany from the campaign territories.",
+        "actor_signature": {
+          "signer": "p-elin",
+          "signed_at": "2026-10-14T08:29:40Z",
+          "alg": "Ed25519",
+          "jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "MBcTMEUq1tTJgEsIFZmy8tUtP7GYJ1dW2VSYn9BtNi0"
+          },
+          "kid": "RxlMLwQFE83W0QGPLJpvxJFAkHI3JXzIBgByp2mtd4o",
+          "key_binding": {
+            "method": "did",
+            "did_url": "did:example:elin-marsh#key-1",
+            "custody": "signer_held",
+            "verified_at": "2026-10-14T08:29:45Z"
+          },
+          "value": "eyJhbGciOiJFZDI1NTE5IiwiYjY0IjpmYWxzZSwiY3JpdCI6WyJiNjQiXSwia2lkIjoiUnhsTUx3UUZFODNXMFFHUExKcHZ4SkZBa0hJM0pYeklCZ0J5cDJtdGQ0byJ9..0v_KpfjGshGaoKWraW9RNaSPVhcyFbZWcxqxCdBl_XkmvrbV6kyJ63rLuVaM28eA4Mg8DKUQJ7KLUOlm-G6ODQ",
+          "timestamp_token": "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"
+        },
+        "prev_digest": "6Y7jOfWtXS37hihbWbGimXRc5AS4rW-1--EGwi25_XU"
+      },
+      {
+        "seq": 7,
+        "type": "withdrawn",
+        "recorded_at": "2026-10-22T16:45:00Z",
+        "received_at": "2026-10-22T16:40:00Z",
+        "effective_at": "2026-10-22T16:40:00Z",
+        "actor": "p-elin",
+        "channel": "email",
+        "term_ids": [
+          "t-voice-ads"
+        ],
+        "evidence": [
+          {
+            "alg": "sha-256",
+            "value": "FygwTTdG-6LqPbjo95QoZri0ILPs2YLcVU0mVvNlRdQ"
+          }
+        ],
+        "note": "The participant withdrew consent to synthetic voice use by e-mail. No reason is required. No voice ad had been published.",
+        "prev_digest": "S9l49TMVO6lChED-LT0bJylUVWAKuGKDuATijcbeEoQ"
+      }
+    ],
+    "payments": [
+      {
+        "payment_id": "pay-0001",
+        "compensation_id": "c-campaign-fee",
+        "paid_at": "2026-10-01T14:20:00Z",
+        "amount": {
+          "commitment": "uJ5xDPLCv9svqDLn3MxJg4OLPGdWPHZbL7UahN3rXv4"
+        },
+        "method": "bank_transfer",
+        "reference": {
+          "commitment": "utUFKqK905upE630DB2l_Kyv7UodzIHktNrTZqbW4cY"
+        },
+        "evidence": [
+          {
+            "kind": "invoice",
+            "digest": {
+              "alg": "sha-256",
+              "value": "AOD-rE2JxCxgS29Hsjpwgmye9i_6TDAa1o_g5jdvDpo"
+            }
+          },
+          {
+            "kind": "bank_confirmation",
+            "digest": {
+              "alg": "sha-256",
+              "value": "znRJTLbiBa2O4s_5kl5uh0gfhYyL6H3k2_ZbA2AnGrE"
+            }
+          }
+        ]
+      }
+    ],
+    "asset_bindings": [
+      {
+        "binding_id": "bind-0001",
+        "registered_by": "p-twin-studio",
+        "term_ids": [
+          "t-likeness-campaign"
+        ],
+        "media_type": "image",
+        "mime_type": "image/jpeg",
+        "c2pa": {
+          "manifest_label": "urn:c2pa:3f2a9c1e-6b7d-4e15-9a0c-5d8e2b4f7a61",
+          "claim_signer": {
+            "serial_number": "602214076000000000000000000000000000000001",
+            "subject_common_name": "Example Twin Studio C2PA Signer",
+            "subject_organization": "Example Twin Studio"
+          },
+          "hard_binding": {
+            "url": "self#jumbf=c2pa.assertions/c2pa.hash.data",
+            "alg": "sha256",
+            "hash": "qLiY2uA3N6KMjUHBfe2LHhjnw6S8zRLUVRgb0sXriL0"
+          }
+        },
+        "asset_digest": {
+          "alg": "sha-256",
+          "value": "IY6qZ1G0llgBy6ZWUqeOUFDJJsyc1d9DCRYD8HVTzR4"
+        }
+      }
+    ]
+  },
+  "disclosures": {
+    "10if9CPFuHuUvr32Pjqvwz-fyEI5lCdu3IyoqYqut7I": {
+      "salt": "cooJTVHsaSoBMv33CiHY6w",
+      "value": {
+        "value": "150.00",
+        "currency": "USD"
+      }
+    },
+    "Cu8J8NBiP3NZn-K9PWNSm4v5r8T1zsqSr3sM38-UeZs": {
+      "salt": "YBv6c5RdPQq_eleYGtq-fw",
+      "value": {
+        "value": "1500.00",
+        "currency": "USD"
+      }
+    },
+    "EAIXt-1NV09kSoEGIM50X4MR_0jpnBI80s59EF1UbpQ": {
+      "salt": "KagaUqGgSf98seYHAN9KUg",
+      "value": {
+        "value": "4500.00",
+        "currency": "USD"
+      }
+    },
+    "O1ls07A-c-I7EhafNBnqqZeiBA6WHV-NMEuvi1QxUZw": {
+      "salt": "XQzRY8u0DchQ1MzWfOwo0A",
+      "value": "Digital replica consent: Elin Marsh and Example Twin Studio, Fjell autumn/winter 2027 campaign"
+    },
+    "Oa-3X1vtVaX1NCYDaO_5CtFBzJ2TLWz5f9G8daQ5_LQ": {
+      "salt": "Z0XGq3GCKaFGgBa0AH1IzQ",
+      "value": {
+        "value": "150.00",
+        "currency": "USD"
+      }
+    },
+    "OlebXUFEOZtaQ91mxlP7e6teuwGuj-n3LbE6VJ8Vqrg": {
+      "salt": "uUZYJxzxKvFwlOxUiKrdwA",
+      "value": "Elin Marsh (fictional example person)"
+    },
+    "QXJwTANs6sxMcS6OIjM-F7VTsv5Kp2zeLUr6UWAIjZQ": {
+      "salt": "ESyABlk5Nbf3Fo4_wmtCSg",
+      "value": "example-hcid-0001"
+    },
+    "YGKqRw_36Z8wUG7kxgqOjrtr12lUAK1NcpsQkq_xvIo": {
+      "salt": "5vHDXNe7vpkIxqLMaZYh6A",
+      "value": {
+        "value": "1200.00",
+        "currency": "USD"
+      }
+    },
+    "beMSsmrh2ro_08jTAxBqB6iSr3QBlZ0MgYMmcsd-ueQ": {
+      "salt": "kW4BhgljZ9eeA-ZbV6s6gw",
+      "value": {
+        "value": "1500.00",
+        "currency": "USD"
+      }
+    },
+    "cwGyB-IJi5aiE29TuKsC1BIBeVXlezxeeU7tsiE-Ttc": {
+      "salt": "S3XbNEoSxe14fAQ-S610Jg",
+      "value": {
+        "value": "4500.00",
+        "currency": "USD"
+      }
+    },
+    "dO_P5WySHmoLFJlF2PjXObp2E3JVl623xRxlB5sUD0M": {
+      "salt": "A3Ipo0hOGKtpZgvrRY_iDQ",
+      "value": "Digital replica consent, amendment 1: Elin Marsh and Example Twin Studio, Fjell printed lookbook"
+    },
+    "ozJurJhYJ_LPuzDhlbaXcRsojlIz0_Zcz7rQ25bfG20": {
+      "salt": "_oVBumlRdiURncm4_z0BgQ",
+      "value": "Elin Marsh (fictional example person)"
+    },
+    "uJ5xDPLCv9svqDLn3MxJg4OLPGdWPHZbL7UahN3rXv4": {
+      "salt": "Je2LXAw4Ceq8GoC4s3sFSw",
+      "value": {
+        "value": "4500.00",
+        "currency": "USD"
+      }
+    },
+    "utUFKqK905upE630DB2l_Kyv7UodzIHktNrTZqbW4cY": {
+      "salt": "RRSJg3_gq43hsSLDBUN8qw",
+      "value": "EXAMPLE-INV-2026-0042"
+    },
+    "yjg2tx1sNXFglLeKC7EWgQ3dkWtFyI1AMnXyvpBW9GQ": {
+      "salt": "QepWmQlpDFlD_n-ZzN0PBg",
+      "value": "example-hcid-0001"
+    }
+  },
+  "authority_attestation": {
+    "signer": "https://authority.example",
+    "signed_at": "2026-10-27T12:00:00Z",
+    "alg": "Ed25519",
+    "jwk": {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "x": "cNnPU-gxjzsc0HzLZKj0Ha9YdUDO_MMOLWrp7iM-Yrk"
+    },
+    "kid": "lyKDJKpODA_wvvJqjih-Dg2e0_GLmCSTMHCsd2_Ts6o",
+    "value": "eyJhbGciOiJFZDI1NTE5IiwiYjY0IjpmYWxzZSwiY3JpdCI6WyJiNjQiXSwia2lkIjoibHlLREpLcE9EQV93dnZKcWppaC1EZzJlMF9HTG1DU1RNSENzZDJfVHM2byJ9..-Yg5eLXn64_7zpfi1Apz5CFvPbRFZnB4kLee_wsloog0Fo83pRPKDmPicMLlgz9fMy4oVxjFsEGlkdlolDTGBg",
+    "timestamp_token": "MIIlBwYJKoZIhvcNAQcCoIIk+DCCJPQCAQMxDTALBglghkgBZQMEAgMwYwYLKoZIhvcNAQkQAQSgVARSMFACAQEGBIg3AQMwMTANBglghkgBZQMEAgEFAAQgtS7ZJ1D248lz8iAa5zhSa+eRDnZgKPK8TRR58qtA9rgCAQQYDzIwMjYxMjA5MTMxNTEwWqCCFeUwghXhMIII3qADAgECAgIDATALBglghkgBZQMEAxIwODEbMBkGA1UECgwSR3JhbnRtYXJrIFRlc3QgUEtJMRkwFwYDVQQDDBBUZXN0IE1MLURTQSBSb290MCAXDTIwMDEwMTAwMDAwMFoYDzIwNjAwMTAxMDAwMDAwWjA6MRswGQYDVQQKDBJHcmFudG1hcmsgVGVzdCBQS0kxGzAZBgNVBAMMElRlc3QgTUwtRFNBLTY1IFRTQTCCB7IwCwYJYIZIAWUDBAMSA4IHoQBO4RO6DGXtHR36HAW6RsSdcpP+O1ey1lypoGH4c9YwP/s1mJzfFj/awEWkWNRtJQlz+y+A+wim2t9GamYXK+el9K40KRpO11GBiGRgQ9/9U5n0EYiwMCKNSrX3gYwFaz30yV4tE8gWNKi6+svRTeZKo1uPXpxjmc9dvAnTCQENGWf1KOdxsmo7WWt/KYgkf/2aJpuKUabjhtO+L8sxTEF1qnpiOaPzDfMKw3ucr3yr8HiuwZ8ZbhcCZU1RJ+jR3X8o67fnZLOucbcmtlZ12GVa5etI7FmAKITYa4zdDUkI4BF8mg1vnlUN4GfEh3KQ3lHaqadSMH1Spd0Mzpf40lKEqel4qxpMTbT2SiIIvdb0Ug7wYe8CILP2ukMHUK15A2qjy5l0cYuSZX5omY9ETmdQVpU/QvJUdqeYVIMdC33wyOXfm7wicYOyuD8wYfsevEXMnQDErWPfm3TZolFKoD3Fl0FF01KTBXrzP11+QzmbybqaRXR/UGn8QrGvuwp+ehcQDVYm98yDgIkFns6rlWjyjswYt9b5k2i+xLmdbkWvVU2h1yUNdNuI4bVOURI3GFHq5KjnokdrjG6FcckUqDS7Cde1EVo9i7FrGTlj2mqw4RojB/KLgsubBYHbQxmw6EH2hEfoO5c+fok6+9P3lMTSTTAL0Xa5/Ei3b6Pb3VHgdOJaYkQZyRw08xnK+dZfzGLOsGNDA70P6tC2hZIxN5OK1alowAwH2uWqnaRvm7bJExxR1nVBNTsah6mCrJ9Yzec6Jq0BklLVxl23xOTEeNByKpV/w9zoFh8jwBlOaBmRC+BQlUtzN2qFprIUOXvfH4i3MIREEgJlryIBfb+NAC3WrPF0vNkO1oHpHWHGS6f99BaoXD8XSas/4frjNBEFnUhv7tb9/NOsKIyik552jg9epMi212yEZh4cLYItSXWSCyhH3ydwKFP1qCjEc9Zyu1visKowrDwFaiOWe3spWPFpHgLtyC+6mfFQzVw3GEiYU0TI0rRh62xGMzD+KNvMpGFB+uWiMNfT/XOMlDFIzfyYXSePp94QnT1BZVHm848Mfs+E86YzUnz5FSwIdOn1Qk9w1TrZj54QNbJOl5vq/h1Z6V2CeSEtPNG4MeHa2GmFlMJKWwkIqzK8dL7b5gnFJmT7d2qOqJsCJsm4ePztCHpPfQ9bZ6xwZ/iAmH2yhPGuRfo/CU84lV/Uh8rGCiYMHzx9s7s7fkLQJ/TX6N8dYNVzJhEgaTYP2XlnM0tzQohEDvxalhj5l/NSbhFvdzlbLPbZ8Oon11ClMffvajJD8mcaYPf9vqG1cJSXB3v1VDHEffBs4MK6CooZA9DPL/6DrsYm67fE6fU2nuNtnsqIRYHJ8WG46jRFwuUieqfHTjRTf2KWsM7vy+gVvYzYbV5RauIwZzif4aYFymJ1NZOCttN6FbisGnU2U+nUTScdlwYVmp0N8f01bNe+lEsH8ZOdX6Qvsb+m+9mmXBbPLVoGYSjxkhrchqjeO6l7TifoSRrvnvxCOAT9jSvYG8+rC30/eGRNNtLZhT4lUwzrDBRojd7VGLzAW0bPpjWY4KnwyQfbaAzSMr2WiY6MfNXCP6RywwK59JIv9h/xDlvXFtWg3hq7IexF3l3emx7vvoo9lFuPZpq6merBOqMi7OwR2ZqkAAqPF6UknCWGST+JSOudKGe9Kiw1n8dQ5TzMIR4rlM/AeI/qCEIvcYuGGzmhrrajM0gDT7LMlRFRYtdSlmobo4//43VvQ1rEdN0aJKanDuYookk5p7jRL+73BLycZ/e5tEXAiQGl1ZkO6+rfC4PIh6u1rMVTdeauM3XvfOgUOwYdmAnIWG92wMcYB3OgU6cTSM4Gn0bGKxzV6m4mrCg8hXJ5PFtW+z6O14IibxzdUCR+HcIHcqvavIyf4BrLg0baPGLtDw2ABerOelalEdIx61v21iDwYZ2xz5oB5A0WZXBiHOqNK2HgOikKxXOu1FAabH9M0EzPt/HTYwsKmsWS8nXj7YXCXRF9uO0PE4r+er8GNi4ppb3a9Mb8R+pkVbi2kUq9BU8PT/WeUyfzze40CgN0874iTNvkapiPpzsiQz3N7tjHaDUAhSRSkQ1bD9Fwi8BzvtLOjq7vRTeBBlcplunIxYDdbkKcFezoGIit/4IZ0U4pMhTO8Lb7XNPt9Mdhr5B3fDkyQG6XKfGvAIZZyyfnBQul1otDGSaPraEoE1cbLWTpJzV5plL/4S4r+/rVuWEUaVQsqTu7yu5UFUzq9fA7u+Iuj/o8RwCrrsgQkhGrTlY1s6TE5/ufvrYwTrUWshDy5NDtvoRUccM5/QWOlxXB3+F/uFuvZ4Ohta368DFNL0iGROQaQzhETV5M3cejTD/Bsz/A3h4izP0KaehVBR1yXdMGAnezJHeKkYab++3a9oKpM1Zjafn9XD5nH4CVmghayutfJoe0DMkNziHs310oZw0LAKIwcSnegFgK7o6VAyKrbn0BCRplIeK+uu7NohIX2DYaiwesx3lFqDpshzzKEkTSGrhkm+qvdH/Y3wJEXP8uwdW73SOXYwcCW39HsHBTcQ8279KPLuyrWJVRn6v6DK/isnqStE7D6TJplyDgi6N4MHYwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCBsAwFgYDVR0lAQH/BAwwCgYIKwYBBQUHAwgwHQYDVR0OBBYEFNKo9r21zexn77KGas+fePYiy27ZMB8GA1UdIwQYMBaAFHTTtZSEZ/pEv2NLR3QYkTHs8PdRMAsGCWCGSAFlAwQDEgOCDO4A49Y1bYi+4l5+rw5HU5FtASX7MuOHIxIYyhDhhSuIIlydMKNNoXRN/+uYXnrNpwzyrKQVhGgi2H/Yn86zFtp/5rwwtqaAL2HjbaZNOHl/BG84/2UrFagxo5oLJVZ9xjkh/Fn6KEwxQPqvftsUDyQnFyK/y+M4uQ/AAL0DhJDtjlFSuxzhIUz5F8gFQWGlHn76LVZLr4X6G7WK6/A6cdLxs1Rr6BwmdKK3vGAOyGxHZpJPZ65Ives1yWMQrRzJAptGJ6RsoX8Zik7DYm7xIzmQUpefLAS2/al9UhGdVyRTCMSqQqRzt3Qgjyp1A2X9M+odPjZcjuJWNL2dMaWHJ9T11WSBwrdFR0Ri2t/pQIJmbZhLu0P7DJ/7M2UZHVp6KyfKK31nKHlYH0vHSyYnu1/vBVbNZKLJgwhNEhtE2oKWZzZCELy/lTktqfHYrrWW82NwU62isSEjMGfWPQK4nQFUOb3LjxYo5F3lfCoHHgHNV/4QBXYcUZXu2Dd4Qc7hivxCBH6rCKJeu8MKlRs7FqYDxnKzBxMK9EQckoMCBnf8gNZJAmMwMpwsvuhO/4MStz2E8Y6XYLO86YKwhJg6nNYBDChZhyOLdsiRtpTQMLQp1tyX9W/8hDbfpsvbZ+nHW00eI09QWfH5TBW3x9ADsofgyWuvXQXkMPEFhFn+6LXOFCD8rEsifzSOxmugI9gkETS8lmGyq8heI2gWPF2+Zje4i1urXMmsOBSrQxI5YQgqaZnYeEjvC/s2TLWEmaouWlX3NU5lzPYT/kNU2r+L3nlAZkWHqkA2lcyLt65WagF4WOp1pR6RaW14I6D8fvPOWUwjN5MUNqKxBkiWsM+pt/f3j3+55uBwLJAl02b/JLXlfvFQEkLHQaesKF9VMtVHxte6Tpc8U7BF6XjpbIYbHn52//pTyYg50pTZH4i5LcVzJHl3nIf6/3Ia+LJB2fa7z38l6qtxlAh5OLqtPDCuoOoMCekCKsC34OTh1jBYiGOHn1dAKS65I9o96Zfu1fesVaDfAplLqh9AyXH46SMj3GZzBazTSnaCz5NKJgiz7KzKLyr2Zvhpq9Yn64JCWGIA3xx7ti97qmVuu2p0VU4hCg8TB3aF9lqsHcvqriF8TsMGpKcp2e439L3J57WHse3wow+s3pJFg1U4vxItvvv7EfnsVl7yi92SWzwlpwhMBm8srkUcfYdI3tM60grRDPikwluiS69DHOOX1LSioFIyDbK6ZFjiVqm0Ig9DQw7GE94z0hDdue5JG03ktTEpMoT+m7H+YK+FfCNYeWZSQSWSw0+/cWMfs+9BQRyl545mgTOAT3RrlL9bTNmEMCaG15QVY3c4oPN7Jl8WshC3sbzu2L+GdB71gQMP6OZFTo+/JXKiIqFkwbFwopmATHZM7yIx/15aEU+r10W1VV/OkIcdL63OYgx0LXx/JQkVcqwQEt89gNokbvtlcrTa6EVd8CTHytDgEHe0HSJZs6nd3dGtG4rR8VARTow4rB0tyEw3D9g6IhwJdRiFwoVLZZ/qJPhSeY2zjzsOSv0U4w4nvTDWsog+Fzec9c0oKg9TTz1BbTbq4jcJ2kv0dEIm7XuUNOzG0c15MrPt8JqIN+3gqEBGagyex4z3IlR37cRqo5ZY0VAqtMPTzNvfRgssmPm1PvgnCD8HZR1j5uwNhVkjHyuq/iTnhJ57JS0lK6mPGtbw5Cwwnh8DPbF3c4wee6DxpTTU2mWBjVFOhTX4TrO7gRhDPg0gUXraYdSiTcTs7/X2owXQ31Q8+TFCY8PxXrCPYkhQ6SmtG2pQbvWqAYFeeYb8MFCwcqqHz4cNzhOdgy2ibFVmjCKnK3mjqdKMAwrOCfQlRsaC7KN/sOeZ6VTcoc5VB4Q2swGogBOdXXgGcWcq2TpOfHMAy2saTadETir6zdnEUdMVRVi5CBF5h8HhJG35uihZyC02ax/8Vp4EiB2CTx5y1mACos7kJsnCBWoeZ/2zqDwmJT/bpptr5L1F1aapTawlx6txIzNjPInL/1NLwlXB5k3I8aWgKSlIuyiI2Xn2SXrRRqr3h1pDoAMRL6u92ukcPeTiY80r1S7j4Ha99mXqaz3H8Pd7VPCCoRSZYAMwpj5hxjBAKv1PDFgVIsnoRD/AlUKKHbutFkx6g0XadXlM1wdM24m3rX5UjQbzNn2JMUb0uCRk7ciy++0gyqcv/d1nevO5E9TL+wRMHl7IpxKstQfJ8fXZHj+camR6ZfcvMEDC4Sv/OuX3DdLUu/AXhpyBa5bSkyvOK1M6SPy6k5Mb560bg432tpx1nyD5ruWDSMwrJdbDZdifU84qRlDPWEqDdGI52jM7JrXKrjTF837DY8X7F4RJiIx+pcSIdv10GsCVMkf2gYKHUU0j4kYHRxKayPP9TAunqAQZE0YqQktKnQd4buc7xY/tqXyF2QZwgYiKvl/9DIeppanDv/sC13LLVMZBjjJP9LcYO2EcWaFvSADTf9gDWi4eMgJ5p93IMdX9nnK/HRGxIO6dxiYciX2fAEwwzGDz9wYMWELuyej/RXTC04OmTiHk6uOoK2Zt8+HOnxCCnb6H4fzqbVvDMMUN+RXGK4u5OcIrWiswhZF2X+YsR1ps+zky3SVCru3jB9i8couTj3s5CytuUFi01wumgFtOzS1wq05qEaf8f0qVKDXCBzlwRvqIKkE6wfPi7PiKJ06a2MDKr+RnbHKAtA4POvSWwK8xw+GXxU7nHXdHfQ4LHPtfusQ4Bl3yEflpk9mUKDImMcQAd+4O5eIF5gF2+cnbio6NXwuUl4wKbMZ4T9+GIlgAWefppJ/kbucfdzSfdE3AVjfF8EchLK/HBGsELDaKZ3gQa8cHakOVu2VPGdrr6F5MkkJrdi06VZUAPxWLu+OJAzfI4yZxihtcKMYlpU7D3C9bNpCGbFearriNyau1yRd3qO8TsePhnqCHAjjTIqJjvuPR0jhz9YsYSOVCn2tUhpomFlYq7zBtsM49d1gwJCWkVFeRh2q99WlOURvXnxQhso7Kb9e4kSNfLbuNKfH+syuzbIFmjIwdAg/mn7HHzWxcT+qKAerE8Tlt7XZJEnl+duiJc4pCCXmNZGQmIQdsWekcmsNfLyeVWYcr/Pb6s06nmuqkk8VktaFDH42yyg8hQ4wjTnR2aaRkqIeRKXownupeqkr4NSKbHonPbWD4J3L90iv1m5qIGDJ0UkCffN1+OtyGXKw7qef6kegJSB2kWeylSpjNRYelDJaQQaBebfYfe1myY2yvmIowVtyOMS5yG783LHeGfFYDTYPzvq57MCvFkbPYzuCI9UNCM1JGqWbLn4y8w4ii25HjQsqa9FYfymJwW7kL9dldpyaLg1l8N/9PunC/kqSghS7HmFLZTSNMgogOeUKv/8jCDPRdZJruAry7AMMt3CLECBVrMntFCZtg++QiFgOGpv/0XvxEzHitIkUZpKR5+ghubUFzbNk+tmni6+0DPVB8/7U/3bbgmrmUq/hnYuHpAIjn0DqHgGHR60sTZ8TN5HYtuZR40Kmcz7Sf2v27wecOe9TF5ymH2NhBugtW4/A2TyhDa+fkCMz+kyMQY33nAL3GagAt49VCXS1w04AIl1UGa0DGr+1XYfg7K4dCe+vRJ9bc6KKbUO7ErWHah/NLxUftIWJNtgSnJ4qGRRyceD137nD9ZXLJ28GFH2upVQPW0iKoZzTxpwBpDxeDlBHgJuQcQjKNyWCU/5b4ZBqac/03XHoSH7NZnocXME5UmsVwBc42IUDZ6/KyiuWa8Oz0J0TGLuBnreXaPy7UAeUzXoEXDJ8C0cg/i5yfsX9TY7R6kjLmijHpl+Yc5OB0GjirhaRxczZf6vzf3TPhjndwCVDG9hclgWrAGw3ZxrAUj6b2t0svfoClUHSRulkqJoSFKtjSaFAceKZct0nfV1z8SPNIi5hCbzTAgzI4U+vYZ0/BK6WXBcsQfhitjFSmhF/SKNrZes5BrjH+bAQ4quBJvKzCbHVhZ+OcKVZBnG1TAjLDfYu45rckSH1q/7sX+SQ+CR+U+4BMKmFTvxyq7CaZ6I+tClcJs6jzr0rKWbIFzImqPak3xzbDXw0BTmTRRyyxnXKxt0+sZCyEhZK5e9Gfc4/pFnNIqgAEps7OjsGcpynXFqUzaDXxH02Y3LDZVfQFvb6Q6shw/P8K4ZsD+mDAQvw6ruxXoBvgTqOnxsRXYfVCK6VpvH5kf6IWBxGJvlsrvuxEOnnfc/t2wbn0m2AvnF1sPYPorLtZCodkoJpiM4MWq67FzhY9RiW7F/uxmGd94yEc2A7kfFUSpK5x/4PEpI8nDFzBJc3YSNIiiKBKG4Z1bN4bapcaPXSL0Ps3b3qJxv1GxM7lGClBWWhui6IKKmRpdIWuAhkkOz+DsbK21tsAAAAAAAAAAAAAAAAABgwQGB8qMYIOkDCCDowCAQEwPjA4MRswGQYDVQQKDBJHcmFudG1hcmsgVGVzdCBQS0kxGTAXBgNVBAMMEFRlc3QgTUwtRFNBIFJvb3QCAgMBMAsGCWCGSAFlAwQCA6CCATowGgYJKoZIhvcNAQkDMQ0GCyqGSIb3DQEJEAEEMBwGCSqGSIb3DQEJBTEPFw0yNjEyMDkxMzE1MTBaME8GCSqGSIb3DQEJBDFCBEA530sflwZrEttMzVbj11C1vNFr80yUbF7azr21WiQSNeKclTNCmbffKvTVbCg2UvRJ51KVc4SQaLuh/aG/cf1OMIGsBgsqhkiG9w0BCRACLzGBnDCBmTCBljCBkzALBglghkgBZQMEAgMEQFrn2KbqEmIQjrUSKhJNB05dFkiv1wyDJF0Az1hzD48M3x9mqxp12O1Zx662I0oeoBoMn9EafD77zC1JuQvzGAQwQjA8pDowODEbMBkGA1UECgwSR3JhbnRtYXJrIFRlc3QgUEtJMRkwFwYDVQQDDBBUZXN0IE1MLURTQSBSb290AgIDATALBglghkgBZQMEAxIEggztqMxIEiDP/e2Au5aJW1SP1W36+BCukkCInLxmKg0c2In0tiqnZisPFXrnptqMxqTD2NSQr+ELbph2DcjaF6Y3EqC5aZUW3nyZvOkilYKHHlAVT6gL9xZbo68yQYQSyHdv6LVgm1DWtv/wvwKiL03oQEhN/FMk2AqtzhqKQsE6htwcWB824eGNZOr+URc8U8fKzlbJiI6UsvVr6qpxALRO5+CtiSE9bcuhQt16d4N65cobg4nBiXcCTgcVxfR+eMFATt0n45xqdyuEbr7XzamXFj2gUaxybjQYL4EpyZyNUKyCfbDGhOndY4RQqS08b716cS3N9cMO5N9Gwpn7KzC/VPI2rmdV/05zaKYaHB+LHzY4Dw448gBmL+x/i6D7b7lVtylgJi9aEoWuJfhZbCQeaAaodWz76ASTgV0uzX6NT8MQ0WJkeRMoL1VY+6BYK+lG+Q1BOLfkZCkV6+Zn5eFJxjR2VkhbzOdNLZs64Z/+muIflD5+6T8W7h6RkvYU0GUciHXVlIydkJVht53vSf8hVzgQ8AQJ4CQngc5tjq56KdcQ68I9Q72JIzvwbKVQ6tR8bwZK0zFVxwpjbUWThRbYXg3+3aWlfsecGWibx7/ryqHWEGSazwW/Ota+OsA/gzfOzIYHXeuWYfEAttj3XHTpQ8vruefuKhezai5PD1QTzHPpVn8MJLpK89Nm3B9MGpPG/u8hpmWrkSqMaCPlGU8cVpbVzeiV7fGiTx7U8mmxHpgq2aJnd1+uEvL1CTbjsuiLf+Qg2wtY9vC8laRWcGSzU5U+Nse61d04ud3q3Yy93fNibi+V9mUwfA8xgpESPWv6nYo4o9DqIRV852kry/8d9NF/03Ht+wE0JOW6QqX71XTgOV6XdkcEx+FhYBDe1jHEYBL97rHK9uzpD5p2XZ/jQUgCbYwMNj8WcRDG6aIgWOi5RCpCfxh687MgK8u+ZsYWMYaaDp015tgaGBRCePAJhfmWRSl2KfAoG1MtgTGEWGOvouqv42oe5xgeG3FchaD4+D56vSWA5pnlCsoF9hmm/zDH4RC83jOxug5iRrgoiYaAa2EfKcGR2nQHxnPU//rGmmGbuDTofuVX1vYuUiDPmEt4Xj17aKv+PXWlT2f0DnnU5UrHvq44cDKMHbrAJtXiL7yPBK36zXy+NJKwK+0yoPLmLcPIJjOivUEtrk9Ig9RN0pYJl3qeczYCLZ/LtKR/EqeC5r5tGoymrpbk6kRDj06WPAGmwj38TSQR9V3T6koqfcfDwdl4KV2odYRBiD4Ftuxk6FwSfRpSejCQMPKeVLsQZx5NgttA/ATygwxXs4AQ5kY9xnZISLtS9+1WMs2I1K3sC9u8C62oMwDWYfwXbO1DQ1o34lh12NZ4zb3JcG0iJpev25hFdOQW/t3rwB+nLAAAKTwrMEhgLlEilu+V0q2eNUj5hAHWMfHAVQxcd4elJC72h9bS3fPneCWJaQKDRiF4+KL0cc6RJqYNwmLGcxk/PurGihtQj5H2ndcOicilV/m/KwhubL2XD8U7dWjvDPDX7EVW6r0Khvd2gGpAMtD6xw8qKR1x75TZRsmBX7Mac2ECqyVQ06TAeZpNJwNkMTuGkbsrcxlCoIERIi3CT5GtkXSXwGpTTbmEeKH3563HxtkyboHX8yGMt5yoTPMVuHuvKUVALnhDfJxaCnSlv6MG140GJYLjJErOACdOtbhSag/3Z9hoyDNVBG+fnfYg+6Xzlfj94nRm0ab5sdjtdNhUVG/qPorJeWsSBw94Y4Ujg8ApT9EdzDMso/iwAEKH2DWi3/M+I/5u5IbPJXrsrnzIHDwQ8DWXBdqKelsjm2kxMGf49ceTGmx//wiOgCnsl9evb+qfTqqI33YFmrUCRUe0QF4cAOvGOjB01QcBt0AZHwssFEkYIAEKkVdRwPi7gNoRSnKAqmwZ7uOEZaSQR+AMFo1Ug/9qCQl871OJsF8oC8Swz6R5TruHKnmGWyPMpSUqkWrIx7DJW35c0zHnMkH3jjPTt8T/Eb0nO07qrM7ZvSgMwpnObYcL/2op1J9vfSkUxEVLGZj6L2mxDyskyQZqZHuv52AwwSGpDg6ZVc45qP9ukKJWxhmqKsmxJPVZz0tjPHYnWojq/Av3Gals79MLy5SUrKNClH7FKl6Pq2U2UHKmCFFBQmInI5ExXAssL8/5Q86fLuFph8jgA1ATewPWJBvYq0CV/1rcQBTZND7k4eWNzE5t4JvrrEN1hOCeBtDWHgZbqrgONVAppYlwh3d4QpFnDccXlnlmHpvHVl83fcaD5EvwjS9WjSzJbx5lQ1DF6clxGbyFcCD8mH4dTsmdTvz5k8pLUW/6B59Phh9/Ml2hFS+fAZFNtMAJe6aziRZo6jIfOwOsdGIC5Qjnhiev8mWBWLwtx/LvR+2t9/EkOsdUGlbfAwQMuIQAUVpUIThkl8eD6+SoUXzcAepsk4EXPcpfH/o9Y9TyTAKuiWnabx5/1MDFsTot6No4ZmG2VQGsIHiKipUBLsmNckxQpQszjKS3qYQGSCaOztmfWXy7A/e3TElrzJ9wpSJ/sNxPIBMBNMlCs3BRNIaBMP7obVtWMXE3P6S0eTuhobjkXxL9hJdnxIl/sORXMFCn4G3FqyJNBr4aPj/Nb5H9w7F64lWf06iSLxe+lv3z1m01yFB1R3N4PWusw2rjk+793Ujw0aV9EFLUoMguFrXRN2hB+RBmp7veQu+Q4Z+N0Wxm2/dR9Y9Vnfx86HI4t6ntWmmTwe1qkxAQICyoAzi9vPY2tVStSXSVZxUacXcQkAxfAdg5t2rKx/eov2BnHopWkg896aiGTUNGG3QM/dKF0aUkaXd6j01LvS6AKn+QR4Wvi6OfgIQOTBqBHqum4ywQQuivKvl/0wCRsPTo1giMJNB0HnfGHQgJsSUmVOGk0iPVYXoUXO2nalXer5J8nR83B1vcSDjQqSDCFOyvgi+SPb5iDZhZzgLtOos+P2hI33wsVKD0kO+zj+aRqXyHwRja5ZkUxh1YKMKjs+KEv2dqCRW+pQyUaUdxMh1X/iR4aAdJDfYK+IJEkM28txn8V1DZfFCPUKbFanKxhNGHhY2FqDWBhizFDmiEXN3H+X+gWT9M9q3KZOu+PCSprXfcM3k6ryYwLAhw+3bDfHgzYQ3uMggMa9sI9IOcu+W7oHroDHrTKtRRimS8kDSNRtFy96B+F9EA5ZVuKdx7NKCilgeYWVoVCWW/XovzAdmOG1+anM0otcjs87sBEmu+M55ai5lOztoQWgSxDvsXrYmSd1cKkU3CN+FgtbHtAvIZujX/VctknJjXlc95nPk1e7UozMRwZgl5ukO9VBMCjjV7J+ZY1MvdnTl6j2E9qDBQq/0VT6IbfAj19HfunGfYSV3ofarv2D3HiE/TClaH92R+mUYBekIu8WrXSqDw5PCICOrWCJK1ztBf3lmO9SgrsqxVits2UtQAjgceTE+xRRsoE00nAhuPstNSiUQ6e4eRgxzDhksE3NDZY+8Kn1Ozd49QTnoWWsQSCjG05AQXzhiY8TI8+7n57hiM7G8skH2mFCsjrSemDYM8r5A+IZLfoGVwE316NTCJbn9rQNYhsed7BSRp7cgNbornkyP5eTRWq+Epm3qrjdu+rmUcHI6+ggTwIBXSfpVIgS9KS0iPbI42GMimFztWp55U7UtifCzoe0pIKyUZCPuIl+Fr85XJMkfnbB6QZlM/NUuO5TXYOiT3qrYZWM1u0DTkrTA6DASgTw1xwUAjVGT/PXpR7RFoh/iZuofiZhhkksFPXGwJgBNicawpz/9EkrPiEwZRYY2QuwzUkmcNXbkGElb1DzqvFeeALQajj7yk/FdDwYaH2uEbrgbN3/+0U4oLsoAxT5CzPfVgyH/ZWwtGSF8pPdf8UveL9OXR57qLowQKh6jbkW2pCE1/1aa9mOfGbWtuFz7nzwLXAAZRf8u4ZNA35R5ynB03sWu5dU92ZNNkGztmRsinJ1J4AqR3ZJfCcio0wKRuZx0rJk1aXjCQ2ev4Ij8bJ2EROQdwEtP79iCfumKSuO13zigp/BAvu8dL7rqzosSz/c/1eQJan89d3aJRlo8kQ6tCggpQRm50djh8XAXf89G+zEeiHPKGp7NhhkyCU5l/JQOO3JMZVwgZl7ou97jSNExEQfKeln9DN1qmJCnz1InUuqwAMbinF62AJlxk5O12pOCZFvZQCSBrqEaz35kalLTfRmnrp3GMfuKgJe5db9e6SCv+R0YGkK7yjQQ9IXy8hsLN1dUQdBhIyonbYUu/DWhQFRHxIkPPayYrGrNeRVcSM0WoIwZlmh7IfJgrF+4rxmd82pVL4HQoS2SAlj0+YG6GzPcBWV1gdXv5A0prbIGIu+7+IkP4RkxiY77hAAAAAAAAAAAAAAAAAAAAAAAABQwTHB8l"
+  }
+}
