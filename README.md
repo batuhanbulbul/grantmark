@@ -127,6 +127,11 @@ signature's algorithm, and `--require-pq-attestation` fails a record whose autho
 attestation is not post-quantum
 ([Algorithm transition](spec/README.md#algorithm-transition)).
 
+An optional [history extension](spec/history.md) lets others than the authority check that a
+record's history was not rewritten after the asset was signed, or after a checkpoint that
+holds it was logged: a commitment in the asset, and proofs from signed checkpoints in a log
+that the authority does not run. `--commitment`, `--history-proof` and `--log` check them.
+
 The license record that the server publishes today (`/v1/licenses/{id}`) predates this
 profile: it carries the minimum set of the CAWG draft, not a record of the profile.
 

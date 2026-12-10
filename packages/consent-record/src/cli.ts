@@ -3,43 +3,68 @@
  *
  * usage: npm run verify-record -- <record.json> [--public] [--key-sets <file.json>]
  *        [--timestamp-trust <file.pem>] [--require-pq-attestation]
+ *        [--commitment <file.json>] [--history-proof <file.json>]... [--log <file.json>]
  *   --public    also verify the public view (the record without `disclosures`)
  *   --key-sets  a JSON file mapping each `keys_uri` to its JWK Set, for the authority key set check
  *   --timestamp-trust  a PEM file of the certificates you trust as time-stamping authorities, for
  *               the time-stamp token check; without it no token is verified
  *   --require-pq-attestation  fail a record whose authority attestation is not quantum-resistant;
  *               it judges no other signature
+ *   --commitment     the `record_commitment` of an asset, to check against the record's history
+ *                    (spec/history.md)
+ *   --history-proof  a history proof of the record; give it once per proof
+ *   --log       what a log you trust holds: a JSON array of `{"logged_at", "entry"}` in the order
+ *               in which the log added them, `entry` being the entry's text; without it, or
+ *               without --key-sets, no history proof is verified. For a record that was handed
+ *               over, one file holds the entries of every authority.
  *
- * Exit status: 0 when every view verifies, 1 when a problem is found, 2 on a usage or read error.
+ * Exit status: 0 when no problem is found, 1 when one is, 2 on a usage or read error. What could
+ * not be checked is listed as `not checked` and does not change the status.
  */
 import { readFileSync } from 'node:fs';
 import { parseText } from './ijson';
 import { toPublicView } from './check';
-import type { JwkSet, Resolvers, VerifyResult } from './types';
+import { verifyHistory } from './history';
+import type { HistoryResolvers, HistoryResult, JwkSet, LogEntry, VerifyResult } from './types';
 import { verifyRecord } from './verify';
 
 const USAGE =
-  'usage: verify-record <record.json> [--public] [--key-sets <file.json>] [--timestamp-trust <file.pem>] [--require-pq-attestation]';
+  'usage: verify-record <record.json> [--public] [--key-sets <file.json>] [--timestamp-trust <file.pem>] [--require-pq-attestation] ' +
+  '[--commitment <file.json>] [--history-proof <file.json>]... [--log <file.json>]';
+
+const VALUE_OPTIONS: ReadonlySet<string> = new Set(['--key-sets', '--timestamp-trust', '--commitment', '--log', '--history-proof']);
 
 async function main(args: string[]): Promise<number> {
   let file: string | undefined;
-  let keySetsFile: string | undefined;
-  let trustFile: string | undefined;
+  const single = new Map<string, string>();
+  const proofFiles: string[] = [];
   let publicView = false;
   let requirePq = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--public') publicView = true;
     else if (arg === '--require-pq-attestation') requirePq = true;
-    else if (arg === '--key-sets') keySetsFile = args[++i];
-    else if (arg === '--timestamp-trust') trustFile = args[++i];
-    else if (arg !== undefined && !arg.startsWith('--') && file === undefined) file = arg;
+    else if (arg !== undefined && VALUE_OPTIONS.has(arg)) {
+      const value = args[++i];
+      if (value === undefined) return usage(`${arg} names no file`);
+      if (arg === '--history-proof') proofFiles.push(value);
+      // Only the last would be read, and what the others say would be lost without a word.
+      else if (single.has(arg)) return usage(`${arg} is given twice`);
+      else single.set(arg, value);
+    } else if (arg !== undefined && !arg.startsWith('--') && file === undefined) file = arg;
     else return usage(`unexpected argument: ${arg}`);
   }
   if (file === undefined) return usage('no record file given');
+  const keySetsFile = single.get('--key-sets');
+  const trustFile = single.get('--timestamp-trust');
+  const commitmentFile = single.get('--commitment');
+  const logFile = single.get('--log');
+  if (logFile !== undefined && proofFiles.length === 0) return usage('--log is of use only with --history-proof');
 
   let bytes: Uint8Array;
-  let resolvers: Resolvers = {};
+  let commitment: Uint8Array | undefined;
+  let proofs: Uint8Array[];
+  let resolvers: HistoryResolvers = {};
   try {
     bytes = readFileSync(file);
     if (keySetsFile !== undefined) {
@@ -51,12 +76,20 @@ async function main(args: string[]): Promise<number> {
       if (certificates.length === 0) throw new Error(`${trustFile} holds no PEM certificate`);
       resolvers = { ...resolvers, timestampTrust: certificates };
     }
+    commitment = commitmentFile === undefined ? undefined : readFileSync(commitmentFile);
+    proofs = proofFiles.map((name) => readFileSync(name));
+    if (logFile !== undefined) {
+      const log: unknown = JSON.parse(readFileSync(logFile, 'utf8'));
+      if (!Array.isArray(log)) throw new Error(`${logFile} is not a JSON array`);
+      resolvers = { ...resolvers, checkpoints: async (authorityId) => entriesOf(log, authorityId) };
+    }
   } catch (error) {
     process.stderr.write(`${(error as Error).message}\n`);
     return 2;
   }
 
-  const results: [string, VerifyResult][] = [['full view', await verifyRecord(bytes, resolvers)]];
+  const history = commitment === undefined && proofs.length === 0 ? undefined : await verifyHistory(bytes, { commitment, proofs }, resolvers);
+  const results: [string, VerifyResult][] = [['full view', history?.record ?? (await verifyRecord(bytes, resolvers))]];
   if (publicView) {
     const parsed = parseText(bytes);
     if (parsed.ok) results.push(['public view', await verifyRecord(toPublicView(parsed.value), resolvers)]);
@@ -94,8 +127,54 @@ async function main(args: string[]): Promise<number> {
       console.log(`the attestation is signed with ${attestation.alg}, which is not quantum-resistant`);
     }
   }
+  if (history !== undefined) {
+    ok &&= history.valid;
+    printHistory(history);
+  }
   if (results[0]?.[1].example) console.log('note: example record; it conveys no consent');
   return ok ? 0 : 1;
+}
+
+function printHistory(history: HistoryResult): void {
+  for (const p of history.problems) console.log(`  ${p.rule} ${p.at || '/'}: ${p.message}`);
+  for (const u of history.unchecked) console.log(`not checked: history evidence at ${u.at}: ${u.reason}`);
+  const c = history.commitment;
+  if (c !== undefined) {
+    const next = c.nextRecordedAt === undefined ? 'no event follows' : `the next event was recorded at ${c.nextRecordedAt}`;
+    console.log(`commitment: matches the history up to event ${c.seq}, recorded at ${c.recordedAt}; ${next}`);
+  }
+  for (const p of history.proofs) {
+    const before = p.previousAsOf === undefined ? 'the first in the log' : `the one before it as of ${p.previousAsOf}`;
+    console.log(
+      `history proof at ${p.at}: checkpoint ${p.number} of ${p.authorityId}, as of ${p.asOf} (${before}), in the log since ${p.loggedAt}, ` +
+        `signed with ${p.alg}, fixes the history up to event ${p.seq}; ${p.laterEvents} later events`,
+    );
+    if (p.conflictingEntries + p.unrecognizedEntries > 0) {
+      console.log(`  log entries that do not count: ${p.conflictingEntries} conflicting, ${p.unrecognizedEntries} not recognized as the authority's`);
+    }
+  }
+}
+
+/**
+ * The entries of a log file, in its order. Those that name another authority are left out;
+ * one that cannot be read stays, for the verifier to count as not recognized.
+ */
+function entriesOf(log: readonly unknown[], authorityId: string): LogEntry[] {
+  return log
+    .map((item) => {
+      const { logged_at: loggedAt, entry } = (item ?? {}) as Record<string, unknown>;
+      return { loggedAt, entry } as LogEntry;
+    })
+    .filter(({ entry }) => [undefined, authorityId].includes(claimedAuthority(entry)));
+}
+
+function claimedAuthority(entry: unknown): string | undefined {
+  try {
+    const id = (JSON.parse(entry as string) as { checkpoint: { authority_id: unknown } }).checkpoint.authority_id;
+    return typeof id === 'string' ? id : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The standard base64 DER of each certificate in a PEM text. */
