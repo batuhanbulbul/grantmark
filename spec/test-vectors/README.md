@@ -8,6 +8,7 @@ vector is one record and the result a verifier must reach on it.
 | `index.json` | `{profile, count, cases: [{id, file, description, expect}]}` |
 | `cases/NNN-*.json` | One record per file, byte for byte as a verifier receives it |
 | `key-sets.json` | The example authorities' public keys, keyed by `keys_uri`, for the key set check (step 4 under "Signing statements") |
+| [`history/`](history/README.md) | Test vectors of the optional [history extension](../history.md), with an index of their own |
 
 ## Expectations
 

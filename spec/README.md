@@ -3,8 +3,11 @@
 **Status: draft 0.2.0 (2026-10-27).** Experimental, not affiliated with or endorsed by the
 Creator Assertions Working Group (CAWG), the Decentralized Identity Foundation (DIF) or C2PA.
 Not legal advice. On 2026-11-20 the text was aligned with content v0.22 of the CAWG consent
-draft as proposed in [cawg-consent-assertion PR #5][cawg-pr5], not merged on that date; the
-schema, the profile identifier and the test vectors did not change.
+draft as proposed in [cawg-consent-assertion PR #5][cawg-pr5], which was still open on
+2026-12-11. Later additions: "Algorithm transition" (2026-12-04), the check of time-stamp
+tokens (2026-12-09, step 5 under "Signing statements") and the optional
+[history extension](history.md) (2026-12-11). The schema, the profile identifier and the test
+vectors of the profile have not changed since draft 0.2.0 was published.
 
 A C2PA manifest can carry a CAWG consent assertion, `cawg.consent`. Each of its references
 points to an authoritative source; one kind of source is a *consent authority*, "a service
@@ -26,7 +29,7 @@ a reference with `reference_type: "consent_authority"`.
 | [`consent-authority-record.schema.json`](consent-authority-record.schema.json) | JSON Schema (2020-12) |
 | [`examples/digital-double.example.json`](examples/digital-double.example.json) | A complete record for a fictional digital replica license, with two agreement versions and seven events |
 | [`test-vectors/`](test-vectors/README.md) | Test vectors: records, each with the result a verifier must reach on it |
-| [`history.md`](history.md), [`history-proof.schema.json`](history-proof.schema.json) | An optional extension, proposed: showing to others than the authority that a record's history was not rewritten |
+| [`history.md`](history.md), [`history-proof.schema.json`](history-proof.schema.json) | An optional extension, proposed: showing to others than the authority that a record's history was not rewritten, with [test vectors](test-vectors/history/README.md) of its own |
 
 ## How it fits together
 
@@ -47,12 +50,13 @@ several people carries one reference, and has one record, per person.
 
 ## Design decisions
 
-All decisions are dated 2026-10-27 and were checked again against the proposed content v0.22
-on 2026-11-20. They build only on published specifications: C2PA 2.x,
-CAWG consent assertion 1.0 draft (12 July 2026, content v0.21; v0.22 as proposed in PR #5), the CAWG identity assertion,
-CAWG training and data mining assertion 1.1, JSON Schema 2020-12, RFC 3161, RFC 3339,
-RFC 4648, RFC 6454, RFC 6838, RFC 7493, RFC 7515, RFC 7517, RFC 7518, RFC 7638, RFC 7797,
-RFC 8032, RFC 8037, RFC 8785, RFC 9864, RFC 9964, BCP 47, FIPS 186-5, FIPS 204, ISO 3166-1,
+Decisions are dated 2026-10-27 unless they name another date, and those of that date were
+checked again against the proposed content v0.22 on 2026-11-20. They build only on published
+specifications: C2PA 2.x, CAWG consent assertion 1.0 draft (12 July 2026, content v0.21; v0.22
+as proposed in PR #5), the CAWG identity assertion, CAWG training and data mining assertion
+1.1, JSON Schema 2020-12, RFC 3161, RFC 3339, RFC 3986, RFC 4648, RFC 5652, RFC 5816,
+RFC 6454, RFC 6838, RFC 7493, RFC 7515, RFC 7517, RFC 7518, RFC 7638, RFC 7797, RFC 8032,
+RFC 8037, RFC 8785, RFC 9110, RFC 9864, RFC 9964, BCP 47, FIPS 186-5, FIPS 204, ISO 3166-1,
 ISO 3166-2, ISO 4217 and ISO 17442-2.
 
 | ID | Decision | Reason |
@@ -139,8 +143,7 @@ names, and it decodes to exactly `{"alg": <alg>, "b64": false, "crit": ["b64"], 
    public key whose `kid`, if present, is the signature's `kid` and whose `use` and
    `key_ops` allow verifying, as for `jwk` under R7. A verifier
    that cannot fetch a key set cannot check that signature; how a key set outlives its
-   authority is open question 11.
-
+   authority is open question 11;
 5. for a signature with a `timestamp_token`, verifies the token against time-stamping
    authorities that it trusts, as an RFC 3161 token (RFC 5652 SignedData, RFC 5816 for the
    signing certificate), and takes its time from `genTime`. The token counts only if all of
@@ -684,7 +687,7 @@ and says nothing about whether any record satisfies any law.
 |---|---|---|
 | New York Fashion Workers Act, Labor Law art. 36. Enacted by L. 2024 ch. 676 ([S9832][ny-s9832], signed 2024-12-21) and amended by L. 2025 ch. 66 ([A2249][ny-a2249], signed 2025-02-14). In force since 2025-06-19. | §1034(11), as amended: "obtain clear written consent from the model for any creation or use of a model's digital replica, detailing the scope, purpose, rate of pay, and duration of such use. This consent must be obtained separately from the representation agreement." §1037(7) asks clients for "clear and conspicuous prior written consent" with the same details. §1036(1)(d): a power of attorney extends to modeling matters "with the exclusion of the use of the model's digital replica". | scope → `scope`; purpose → `purpose`; rate of pay → `compensation[]`; duration → `valid_from`/`valid_until`; separate → `consent_document.separate_document`; prior → R9; power of attorney → D5 |
 | US NO FAKES Act of 2026, [S. 4591][no-fakes], 119th Congress, reported in the Senate. Not law. | Sec. 2(b)(2)(B)(i): while the individual is living, a license is valid only for a duration of at most 10 years, and only if the agreement "is in writing and signed by" the applicable individual and "includes a reasonably specific description of the intended uses". Clause (ii) covers minors; clause (iii) exempts licenses governed by a collective bargaining agreement. | participant `signatures[]` (D5); `purpose`, `uses`, `scope`, `named_works`; R4 |
-| Denmark, bill [L 49][dk-l49] (2026-27) amending the Copyright Act, introduced 2026-10-08. Not passed; intended to apply from 2027-01-01. | Unofficial translations. Proposed §73 a(1): realistic digitally generated imitations of a natural person's personal, physical characteristics may not be made available to the public without that person's consent. The explanatory remarks: consent can be withdrawn at any time, with no particular formal requirements; withdrawal does not affect the lawfulness of making the imitation available before it; consent given when a contract is made can be withdrawn, but under the general rules of contract law, and withdrawal does not by itself make the contract invalid or end it; whoever makes the imitation available must prove consent. | the record with its signatures and `consent_document` digest; `withdrawal_channels`; withdrawal takes effect when received and needs no form (D9); `end_of_use.existing_assets`; `withdrawal_right` |
+| Denmark, bill [L 49][dk-l49] (2026-27) amending the Copyright Act, introduced 2026-10-08 and [passed 2026-12-03][dk-passed]. In force from 2027-01-01. | Unofficial translations of the bill as introduced; the adopted text has not been compared with it. §73 a(1): realistic digitally generated imitations of a natural person's personal, physical characteristics may not be made available to the public without that person's consent. The explanatory remarks: consent can be withdrawn at any time, with no particular formal requirements; withdrawal does not affect the lawfulness of making the imitation available before it; consent given when a contract is made can be withdrawn, but under the general rules of contract law, and withdrawal does not by itself make the contract invalid or end it; whoever makes the imitation available must prove consent. | the record with its signatures and `consent_document` digest; `withdrawal_channels`; withdrawal takes effect when received and needs no form (D9); `end_of_use.existing_assets`; `withdrawal_right` |
 
 ## About the example
 
@@ -707,7 +710,7 @@ Germany from the campaign and withdraws the voice grant by e-mail.
 1. Resolved in the proposed v0.22 (PR #5): `cawg.consent` keeps its own label and is a created assertion
    in the manifest's assertion store (§4). The unified CAWG 2.0 draft that the
    [CAWG meeting of 2026-10-05][cawg-2026-10-05] expected for 30 October 2026 was not public
-   on 2026-11-20.
+   on 2026-12-11.
 2. Partly resolved in the proposed v0.22 (PR #5): `bound_actor` is a hashed URI to the participant's
    `cawg.identity` assertion (§4.3). How a value of `identity_binding` matches the identity
    that assertion names is still provisional.
@@ -764,3 +767,4 @@ or the [Creative Commons Attribution 4.0 International License][cc-by-4], at you
 [ny-a2249]: https://nyassembly.gov/leg/?default_fld=&leg_video=&bn=A02249&term=2025&Summary=Y&Actions=Y&Text=Y
 [no-fakes]: https://www.congress.gov/bill/119th-congress/senate-bill/4591
 [dk-l49]: https://www.folketingstidende.dk/samling/20261/lovforslag/L49/20261_L49_som_fremsat.pdf
+[dk-passed]: https://kum.dk/aktuelt/nyheder/bill-on-protection-against-deepfakes-and-digital-imitations-has-been-passed

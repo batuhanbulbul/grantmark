@@ -2,8 +2,8 @@
 
 **Grantmark: the open clearance layer for AI likeness rights.**
 
-*Grant* — a person grants permission and a studio obtains a license.
-*Mark* — that permission is stamped onto the generated image as a verifiable mark.
+*Grant*: a person grants permission and a studio obtains a license.
+*Mark*: that permission is stamped onto the generated image as a verifiable mark.
 
 > **Prototype notice.** Grantmark is an experimental prototype built on the
 > **Human Consent Standard (HCS) 1.0 Draft**, which is not finalized. Grantmark is
@@ -49,14 +49,14 @@ The repository also proposes a format for what a consent authority returns:
 | `packages/hcs` | HCS 1.0 Draft parser, conformance checks, evaluator and identifiers |
 | `packages/payments` | Solana USDC devnet transactions, payment memo and verifier; Stripe test mode stub |
 | `packages/stamp` | C2PA stamping and reading with `cawg.consent` |
-| `packages/consent-record` | Verifier for the consent authority record profile |
-| `spec` | Consent authority record profile: schema, example, test vectors |
+| `packages/consent-record` | Verifier for the consent authority record profile and its history extension |
+| `spec` | Consent authority record profile and its history extension: schemas, example, test vectors |
 | `scripts/devnet-e2e.ts` | A paid license end to end on Solana devnet |
 | `fixtures` | HCS persona fixtures and the public c2pa-rs test PKI (see its `NOTICE`) |
 
 ## Run locally
 
-Requires Node.js 24 (`.nvmrc`).
+Requires Node.js 24 (`.nvmrc`); ML-DSA-65, which the tests use too, needs 24.7 or later.
 
 ```sh
 npm ci
@@ -119,8 +119,10 @@ npm run verify-record -- spec/examples/digital-double.example.json --public \
   --key-sets spec/test-vectors/key-sets.json
 ```
 
-Checks that need outside data (DID resolution, X.509 chains, time-stamp tokens) are listed
-as not checked unless a resolver supplies the data.
+Checks that need outside data are listed as not checked when the data is missing. The command
+takes the authorities' key sets (`--key-sets`) and the time-stamp authorities you trust
+(`--timestamp-trust`). DIDs need a resolver, which only the library takes, and the X.509
+chains of signers are not checked in this version.
 
 The profile accepts classical and `ML-DSA-65` signatures. The verifier lists each
 signature's algorithm, and `--require-pq-attestation` fails a record whose authority
@@ -130,7 +132,8 @@ attestation is not post-quantum
 An optional [history extension](spec/history.md) lets others than the authority check that a
 record's history was not rewritten after the asset was signed, or after a checkpoint that
 holds it was logged: a commitment in the asset, and proofs from signed checkpoints in a log
-that the authority does not run. `--commitment`, `--history-proof` and `--log` check them.
+that the authority does not run. It is draft 0.1.0 with 84 test vectors of its own.
+`--commitment`, `--history-proof` and `--log` check the evidence.
 
 The license record that the server publishes today (`/v1/licenses/{id}`) predates this
 profile: it carries the minimum set of the CAWG draft, not a record of the profile.
