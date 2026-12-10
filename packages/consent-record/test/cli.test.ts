@@ -1,15 +1,17 @@
 import { spawnSync } from 'node:child_process';
 import { createPublicKey } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { REPO_ROOT, exampleKey, findCase, findValidVector, isUtf8, readExample, readKeySets } from './helpers';
+import { readHistoryIndex, type HistoryCase, type HistoryProof } from './history-helpers';
 import { fixtureText, makeToken, privateKey, stampRecord, subjectOf, tsa, type Tsa } from './tsa-helpers';
 
 // The CLI: `<record.json>` checks the full view; `--public` also checks the public view;
 // `--key-sets <file>` runs the authority key set checks with key sets keyed by keys_uri;
-// `--timestamp-trust <pem>` verifies time-stamp tokens against the certificates of a PEM file.
+// `--timestamp-trust <pem>` verifies time-stamp tokens against the certificates of a PEM file;
+// `--commitment`, `--history-proof` (once per proof) and `--log` check the record's history.
 // Exit codes: 0 no problem, 1 problems, 2 usage or file error. Only `full view: OK`,
 // `public view: OK` and rule ids are asserted word for word.
 
@@ -267,6 +269,181 @@ describe('verify-record --timestamp-trust', () => {
         const run = cli('--timestamp-trust', file, record);
         expect(run.status, `${file}\n${run.output}`).toBe(2);
       }
+    },
+    TIMEOUT,
+  );
+});
+
+describe('verify-record --commitment, --history-proof and --log', () => {
+  const history = readHistoryIndex();
+
+  /** The first history vector that expects `expect` and matches, with its files as CLI options. */
+  function historyCase(expect: string, matches: (vector: HistoryCase) => boolean): { vector: HistoryCase; args: string[] } {
+    const vector = history.cases.find((candidate) => candidate.expect === expect && matches(candidate));
+    if (vector === undefined) throw new Error(`no such history vector expects ${expect}`);
+    const args = ['--key-sets', KEY_SETS, vectorPath(vector.record)];
+    for (const file of vector.proofs ?? []) args.push('--history-proof', vectorPath(file));
+    if (vector.log !== undefined) args.push('--log', vectorPath(vector.log));
+    if (vector.commitment !== undefined) {
+      const path = join(scratch, `commitment-${vector.id}.json`);
+      writeFileSync(path, JSON.stringify(vector.commitment));
+      args.push('--commitment', path);
+    }
+    return { vector, args };
+  }
+
+  /** Lines that say that a piece of history evidence was not checked. */
+  const evidenceNotChecked = (output: string) => output.split(/\r?\n/).filter((line) => /not checked/i.test(line) && /\/(proofs|commitment)/.test(line));
+
+  it(
+    'verifies a commitment and several proofs against a log, and exits 0',
+    () => {
+      const { args, vector } = historyCase('valid', (candidate) => candidate.commitment !== undefined && (candidate.proofs?.length ?? 0) > 1);
+      const run = cli(...args);
+      expect(run.status, run.output).toBe(0);
+      expect(run.output).toContain('full view: OK');
+      expect(evidenceNotChecked(run.output)).toEqual([]);
+      // Every proof given is reported: the output names the as_of of each checkpoint.
+      for (const file of vector.proofs!) {
+        const proof = JSON.parse(readFileSync(join(REPO_ROOT, vectorPath(file)), 'utf8')) as HistoryProof;
+        expect(run.output).toContain(proof.signed_checkpoint.checkpoint.as_of);
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'finds the entries of each authority in one log file',
+    () => {
+      const { args } = historyCase('valid', (candidate) => /handed over/.test(candidate.description));
+      const run = cli(...args);
+      expect(run.status, run.output).toBe(0);
+      expect(evidenceNotChecked(run.output)).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'exits 1 and names the rule for a commitment and for proofs with a problem',
+    () => {
+      for (const rule of ['H1', 'H2', 'H4', 'H7']) {
+        const { args } = historyCase(rule, (candidate) => candidate.log !== undefined || rule === 'H1');
+        const run = cli(...args);
+        expect(run.status, run.output).toBe(1);
+        expect(run.output).toMatch(new RegExp(`\\b${rule}\\b`));
+        // The record itself has no problem.
+        expect(run.output).toContain('full view: OK');
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'keeps the text of an entry as it is: in another form it does not count',
+    () => {
+      const inOtherForms = historyCase('H7', (candidate) => /not its RFC 8785 form/.test(candidate.description));
+      const refused = cli(...inOtherForms.args);
+      expect(refused.status, refused.output).toBe(1);
+      expect(refused.output).toMatch(/\bH7\b/);
+      const then = cli(...historyCase('valid', (candidate) => candidate.log === 'history/logs/other-forms-then-right-form.json').args);
+      expect(then.status, then.output).toBe(0);
+      expect(evidenceNotChecked(then.output)).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'does not take a log whose entries are objects for one that it has read',
+    () => {
+      const { args, vector } = historyCase('valid', (candidate) => candidate.proofs?.length === 1 && candidate.log === 'history/logs/authority.json');
+      const path = join(scratch, 'log-of-objects.json');
+      const entries = JSON.parse(readFileSync(join(REPO_ROOT, vectorPath(vector.log!)), 'utf8')) as { logged_at: string; entry: string }[];
+      writeFileSync(path, JSON.stringify(entries.map(({ logged_at, entry }) => ({ logged_at, entry: JSON.parse(entry) as unknown }))));
+      const run = cli(...args.map((arg) => (arg === vectorPath(vector.log!) ? path : arg)));
+      // Either the file is refused or the proof is left unchecked. It is neither true nor false.
+      if (run.status !== 2) {
+        expect(run.status, run.output).toBe(0);
+        expect(evidenceNotChecked(run.output), run.output).toHaveLength(1);
+      }
+      expect(run.output).not.toMatch(/\bH\d\b/);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'reads a proof as bytes: text that is not UTF-8 is H0',
+    () => {
+      const { args } = historyCase('H0', (candidate) => /UTF-8/.test(candidate.description));
+      const run = cli(...args);
+      expect(run.status, run.output).toBe(1);
+      expect(run.output).toMatch(/\bH0\b/);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'says that a proof was not checked without --log, or without --key-sets, and exits 0',
+    () => {
+      const { args } = historyCase('valid', (candidate) => candidate.proofs?.length === 1 && candidate.log !== undefined);
+      const without = (option: string) => {
+        const i = args.indexOf(option);
+        return [...args.slice(0, i), ...args.slice(i + 2)];
+      };
+      for (const run of [cli(...without('--log')), cli(...without('--key-sets'))]) {
+        expect(run.status, run.output).toBe(0);
+        expect(evidenceNotChecked(run.output), run.output).toHaveLength(1);
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'exits 2 for an option without its file, and for a file that cannot be read',
+    () => {
+      for (const option of ['--commitment', '--history-proof', '--log']) {
+        for (const args of [
+          [EXAMPLE, option],
+          [EXAMPLE, option, join(scratch, 'no-such-file.json')],
+        ]) {
+          const run = cli(...args);
+          expect(run.status, `${args.join(' ')}\n${run.output}`).toBe(2);
+        }
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'exits 2 for a log that is not a JSON array',
+    () => {
+      for (const [name, text] of [
+        ['log-text.json', 'no log'],
+        ['log-object.json', '{"logged_at":"2026-10-24T00:01:00Z"}'],
+      ] as const) {
+        const path = join(scratch, name);
+        writeFileSync(path, text);
+        const { args, vector } = historyCase('valid', (candidate) => candidate.proofs?.length === 1 && candidate.log !== undefined);
+        const run = cli(...args.map((arg) => (arg === vectorPath(vector.log!) ? path : arg)));
+        expect(run.status, `${name}\n${run.output}`).toBe(2);
+        expect(run.output).toMatch(/is not a JSON array|not valid JSON/);
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'exits 2 for an option that is given twice, and for --log without a proof',
+    () => {
+      const { args } = historyCase('valid', (candidate) => candidate.commitment !== undefined && candidate.log !== undefined);
+      for (const option of ['--commitment', '--log', '--key-sets']) {
+        const run = cli(...args, option, args[args.indexOf(option) + 1]!);
+        expect(run.status, `${option}\n${run.output}`).toBe(2);
+        expect(run.output).toContain(`${option} is given twice`);
+      }
+      const log = args[args.indexOf('--log') + 1]!;
+      const run = cli('--log', log, EXAMPLE);
+      expect(run.status, run.output).toBe(2);
+      expect(run.output).toContain('--history-proof');
     },
     TIMEOUT,
   );
