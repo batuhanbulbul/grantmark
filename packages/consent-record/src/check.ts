@@ -91,7 +91,7 @@ function signatureAlgorithms(record: Json): SignatureAlgorithm[] {
  * and for an authority that handed the record over, the `keys_uri` of its last
  * `authority_transferred` event (events are in `seq` order).
  */
-function keySetsByAuthority(record: Json): Map<string, string> {
+export function keySetsByAuthority(record: Json): Map<string, string> {
   const map = new Map<string, string>();
   const events = (record['state'] as Json)['events'] as Json[];
   for (const e of events) {

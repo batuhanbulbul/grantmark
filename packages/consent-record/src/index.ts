@@ -9,13 +9,22 @@
 export type {
   CheckResult,
   ExternalCheck,
+  HistoryEvidence,
+  HistoryProblem,
+  HistoryResolvers,
+  HistoryResult,
+  HistoryRuleId,
+  HistoryUnchecked,
   Jwk,
   JwkSet,
+  LogEntry,
   Problem,
   Resolvers,
   RuleId,
   SignatureAlgorithm,
   Unchecked,
+  VerifiedCommitment,
+  VerifiedHistoryProof,
   VerifiedTimestamp,
   VerifyResult,
 } from './types';
@@ -41,6 +50,14 @@ export { checkRecordText } from './check';
  * chains are not checked in this version and always appear in `unchecked`. Never rejects.
  */
 export { verifyRecord } from './verify';
+
+/**
+ * `verifyRecord`, then evidence about the record's history (spec/history.md): a commitment
+ * from an asset and proofs from the authority, with the checkpoints of a log that
+ * `HistoryResolvers.checkpoints` reads. Nothing it verifies gives permission: the current
+ * record alone does. Never rejects.
+ */
+export { verifyHistory } from './history';
 
 /**
  * The public view: the record without `disclosures`. Returns a new object that shares the

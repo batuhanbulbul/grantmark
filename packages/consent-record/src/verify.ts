@@ -36,7 +36,7 @@ export async function verifyRecord(input: unknown, resolvers: Resolvers = {}): P
 }
 
 /** What a thrown value says, without throwing again (a getter or `toString` may). */
-function reasonOf(error: unknown): string {
+export function reasonOf(error: unknown): string {
   try {
     return error instanceof Error ? error.message : String(error);
   } catch {
@@ -155,7 +155,7 @@ function ask(cache: Cache): boolean {
  * no object, which breaks the resolver's contract and says nothing about the record. The
  * resolver is called in here, so that a call that throws is kept as a failed answer too.
  */
-async function listedKeys(call: () => Promise<JwkSet | undefined>): Promise<ReadonlySet<string> | undefined> {
+export async function listedKeys(call: () => Promise<JwkSet | undefined>): Promise<ReadonlySet<string> | undefined> {
   const set: unknown = await call();
   if (typeof set !== 'object' || set === null) return undefined;
   const listed = new Set<string>();

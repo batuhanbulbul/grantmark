@@ -214,3 +214,149 @@ export interface VerifyResult {
    */
   readonly timestamps: readonly VerifiedTimestamp[];
 }
+
+/**
+ * `H0`–`H7`: the rules of the history extension (spec/history.md).
+ * `limit`: the text of the commitment is longer than `LIMITS.historyBytes`. (A proof that is
+ * gets left unchecked.)
+ * `internal`: the verifier failed on this evidence, or what it was given is no
+ * `HistoryEvidence`.
+ */
+export type HistoryRuleId = 'H0' | 'H1' | 'H2' | 'H3' | 'H4' | 'H5' | 'H6' | 'H7' | 'limit' | 'internal';
+
+export interface HistoryProblem {
+  readonly rule: HistoryRuleId;
+  /** JSON Pointer into the evidence, e.g. `/commitment/digest` or `/proofs/0/leaf/seq`. */
+  readonly at: string;
+  readonly message: string;
+}
+
+/**
+ * What to check against a record's history (spec/history.md). Each document is JSON text (a
+ * string or UTF-8 bytes) or a parsed JSON value. Give the text where there is one: duplicate
+ * member names show only there. The evidence itself is a plain object with no other members; a
+ * proof or a commitment given in its place is refused. It is read before the first resolver is
+ * called, and may change after that, as may a list of log entries once the resolver has given it.
+ */
+export interface HistoryEvidence {
+  /** The `record_commitment` of the `cawg.consent` reference that led to the record. */
+  readonly commitment?: unknown;
+  /** History proofs, as the authority serves them. At most `LIMITS.historyProofs` are checked. */
+  readonly proofs?: readonly unknown[];
+}
+
+/** An entry of a log of checkpoints. */
+export interface LogEntry {
+  /**
+   * The entry's text (or its UTF-8 bytes) exactly as the log holds it: the RFC 8785 form of a
+   * signed checkpoint, `{checkpoint, signature}`. Not a parsed value, and not cleaned up:
+   * whether an entry counts depends on its octets.
+   */
+  readonly entry: string | Uint8Array;
+  /** When the log added the entry, by the log's clock: an instant as the profile writes them (RFC 3339, `Z`). */
+  readonly loggedAt: string;
+}
+
+export interface HistoryResolvers extends Resolvers {
+  /**
+   * Every entry that one log the consumer trusts holds for this authority, in the order in
+   * which the log added them: an empty list when there is none, `undefined` when the log
+   * cannot be read. It must not choose among them, reorder or drop any, since the earlier
+   * entries decide whether a later one counts (spec/history.md, "The log"). The one exception
+   * is a consumer past its cut-off for a signature algorithm, which leaves out the entries
+   * signed with it that the log added after the cut-off. Checking that the log itself is honest
+   * is the resolver's work. Called once per authority, on the same terms as the other
+   * resolvers (no time limit here, and a call that throws leaves the proof unchecked).
+   */
+  readonly checkpoints?: (authorityId: string) => Promise<readonly LogEntry[] | undefined>;
+  /**
+   * How many log entries to read in one call, for all authorities together, in place of
+   * `LIMITS.logEntries`: a whole number, or `Infinity` for no limit. Anything else leaves
+   * `LIMITS.logEntries` in force. An entry costs up to about two milliseconds.
+   */
+  readonly maxLogEntries?: number;
+}
+
+/** A commitment that matches the record: the events up to `seq` are those it was made for. It gives no permission. */
+export interface VerifiedCommitment {
+  readonly seq: number;
+  /** The `recorded_at` of the event `seq`. */
+  readonly recordedAt: string;
+  /**
+   * The `recorded_at` of the event after it, absent when there is none. When it lies before
+   * the asset's claim was signed, the claim signer used an old response or the authority
+   * recorded that event later than it says.
+   */
+  readonly nextRecordedAt?: string;
+}
+
+/** A history proof that was verified in full, its log included. It gives no permission. */
+export interface VerifiedHistoryProof {
+  /** JSON Pointer into the evidence, e.g. `/proofs/0`. */
+  readonly at: string;
+  readonly authorityId: string;
+  /** The checkpoint's `number`. */
+  readonly number: number;
+  /** The checkpoint's `as_of`: the authority's own statement. */
+  readonly asOf: string;
+  /**
+   * The `as_of` of the entry that counts before this one in the log, absent for the first. Among
+   * this authority's checkpoints, this one is the first at or after an instant T exactly when T
+   * is after `previousAsOf` and not after `asOf`. For a record that was handed over, an earlier
+   * authority's checkpoint may be the one to use for T (spec/history.md, "Which terms were in
+   * force at time T").
+   */
+  readonly previousAsOf?: string;
+  /** When the log first added the checkpoint. The history up to `seq` is unchanged since then, not since `asOf`. */
+  readonly loggedAt: string;
+  /** The last event that the checkpoint fixes. */
+  readonly seq: number;
+  /** How many events of the record come after `seq`: they rest on the authority's attestation alone. */
+  readonly laterEvents: number;
+  /** The algorithm of the signature on the log's entry, for a consumer's own cut-off. */
+  readonly alg: string;
+  /** Whether `alg` is a post-quantum one (`ML-DSA-65`). */
+  readonly quantumResistant: boolean;
+  /**
+   * How many of the log's entries for this authority carry its signature and yet do not count:
+   * the authority broke the order of its checkpoints, or somebody else holds one of its keys.
+   * Anything but 0 deserves a look.
+   */
+  readonly conflictingEntries: number;
+  /**
+   * How many are not recognized as the authority's: a stranger's, or the authority's own under
+   * a key that the key set seen here does not list.
+   */
+  readonly unrecognizedEntries: number;
+}
+
+export interface HistoryUnchecked {
+  /** JSON Pointer into the evidence. */
+  readonly at: string;
+  readonly reason: string;
+}
+
+export interface HistoryResult {
+  /** What `verifyRecord` says about the record. Evidence is checked only against a valid one. */
+  readonly record: VerifyResult;
+  /**
+   * The record is valid, and no problem was found in the evidence. It does not say that any
+   * evidence was given or checked: see `commitment`, `proofs` and `unchecked`.
+   */
+  readonly valid: boolean;
+  /**
+   * `valid`, the record is fully verified (`record.complete`), and no evidence was left
+   * unchecked. It is also true when no evidence was given.
+   */
+  readonly complete: boolean;
+  /** At most `LIMITS.historyProblems` for each piece of evidence, so that every one that fails shows. */
+  readonly problems: readonly HistoryProblem[];
+  readonly unchecked: readonly HistoryUnchecked[];
+  /** Present when a commitment was given and matches. */
+  readonly commitment?: VerifiedCommitment;
+  /**
+   * The proofs that were verified, in the order given. One not listed here is in `problems` or
+   * `unchecked`; of those past `LIMITS.historyProofs`, only the first.
+   */
+  readonly proofs: readonly VerifiedHistoryProof[];
+}

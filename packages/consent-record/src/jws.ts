@@ -92,6 +92,16 @@ export interface SigningStatement {
   readonly signed_at: string;
 }
 
+/** The statement a checkpoint's signature covers (spec/history.md, "Checkpoints"). */
+export interface CheckpointStatement {
+  readonly profile: string;
+  readonly authority_id: string;
+  readonly statement: 'history_checkpoint';
+  readonly digest: string;
+  readonly signer: string;
+  readonly signed_at: string;
+}
+
 /** The members of a signature object that verification reads. */
 export interface SignatureFields {
   readonly alg: string;
@@ -104,7 +114,7 @@ export interface SignatureFields {
  * Checks a signature against the statement it must cover (verifier steps 1 and 2 of
  * spec/README.md and the key requirements of R7). Returns the problems; empty means valid.
  */
-export function verifySignature(sig: SignatureFields, statement: SigningStatement): string[] {
+export function verifySignature(sig: SignatureFields, statement: SigningStatement | CheckpointStatement): string[] {
   const parts = sig.value.split('.');
   if (parts.length !== 3 || parts[1] !== '') return ['value is not <header>..<signature>'];
   const [headerB64 = '', , signatureB64 = ''] = parts;

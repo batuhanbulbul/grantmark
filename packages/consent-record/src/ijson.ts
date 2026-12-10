@@ -19,10 +19,10 @@ export function badCodePoint(text: string): string | undefined {
 
 /**
  * R0 on a parsed value: every string, member name and number. A value nested deeper than
- * `LIMITS.depth`, or whose JSON text would be longer than `LIMITS.textBytes`, ends the walk
- * with a `limit` problem. At most `LIMITS.problems` problems.
+ * `LIMITS.depth`, or whose JSON text would be longer than `maxBytes`, ends the walk with a
+ * `limit` problem. At most `LIMITS.problems` problems.
  */
-export function valueProblems(value: unknown): Problem[] {
+export function valueProblems(value: unknown, maxBytes: number = LIMITS.textBytes): Problem[] {
   const out: Problem[] = [];
   // Document order without recursion, so that deep nesting cannot exhaust the stack: a frame
   // per open array or object, and the path to the value being looked at, which becomes a
@@ -57,7 +57,7 @@ export function valueProblems(value: unknown): Problem[] {
     } else {
       bytes += 4;
     }
-    return bytes > LIMITS.textBytes && report('limit', `the value is longer than ${LIMITS.textBytes} bytes as JSON text`);
+    return bytes > maxBytes && report('limit', `the value is longer than ${maxBytes} bytes as JSON text`);
   };
   if (visit(value)) return out;
   while (frames.length > 0) {
@@ -121,6 +121,12 @@ function pointerOf(path: readonly string[]): string {
   return clip(out);
 }
 
+/** Whether text takes more than `maxBytes` bytes as UTF-8. */
+export function isLongerThan(text: string | Uint8Array, maxBytes: number): boolean {
+  // At least a byte per UTF-16 code unit, so the length alone refuses a very long string.
+  return text.length > maxBytes || (typeof text === 'string' && Buffer.byteLength(text, 'utf8') > maxBytes);
+}
+
 export type TextResult =
   | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false; readonly problems: Problem[] };
@@ -130,10 +136,9 @@ export type TextResult =
  * The nesting is measured before the text is parsed: JSON.parse would build the whole value
  * first, and deep nesting takes far more memory than its text.
  */
-export function parseText(input: string | Uint8Array): TextResult {
-  const bytes = typeof input === 'string' ? Buffer.byteLength(input, 'utf8') : input.length;
-  if (bytes > LIMITS.textBytes) {
-    return { ok: false, problems: [{ rule: 'limit', at: '', message: `the text is longer than ${LIMITS.textBytes} bytes` }] };
+export function parseText(input: string | Uint8Array, maxBytes: number = LIMITS.textBytes): TextResult {
+  if (isLongerThan(input, maxBytes)) {
+    return { ok: false, problems: [{ rule: 'limit', at: '', message: `the text is longer than ${maxBytes} bytes` }] };
   }
   let text: string;
   if (typeof input === 'string') {

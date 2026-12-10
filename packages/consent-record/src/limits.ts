@@ -46,6 +46,26 @@ export const LIMITS = {
   timestampChainChecksPerToken: 32,
   /** The same, for all the tokens of one `verifyRecord` call. */
   timestampChainChecksPerCall: 256,
+  /** History proofs one `verifyHistory` call checks; the others are left unchecked. */
+  historyProofs: 64,
+  /** Bytes of JSON text of a history proof or a record commitment. */
+  historyBytes: 64 * 1024,
+  /** Problems reported for one history proof or record commitment. */
+  historyProblems: 10,
+  /**
+   * Bytes of an entry of a log. The schema bounds every member of a signed checkpoint, so that
+   * none is longer in its RFC 8785 form: an entry that is, is none.
+   */
+  logEntryBytes: 16 * 1024,
+  /**
+   * Entries of logs that one `verifyHistory` call reads, for all authorities together, unless
+   * `HistoryResolvers.maxLogEntries` says otherwise. Each is parsed, and costs a signature check
+   * when it looks like the authority's. A log with more is left unchecked. Daily checkpoints
+   * take 13 years to reach it, hourly ones seven months.
+   */
+  logEntries: 5_000,
+  /** How far a checkpoint's `as_of` may lie after the time of the log that added it, in milliseconds. */
+  logSkewMs: 5 * 60 * 1000,
 } as const;
 
 /** A check stopped at a limit of `LIMITS`. */
