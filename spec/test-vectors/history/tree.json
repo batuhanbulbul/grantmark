@@ -1,0 +1,200 @@
+{
+  "profile": "https://grantmark.example/spec/consent-authority-history/0.1.0",
+  "trees": [
+    {
+      "id": "eight-records",
+      "description": "the tree of checkpoint 4 (proofs/checkpoint-4.json)",
+      "root": "2v3ADKhOQlV_BVOOHIxQJAUcM1hIcvEoJ8U3Hk7z-sQ",
+      "leaves": [
+        {
+          "leaf": {
+            "record_uri": "https://authority.example/v1/consent-records/car_example_0001",
+            "seq": 7,
+            "digest": "_7eqvy1_naXAuY99P0zq_DZ3ayqF3hCp7XZYEVks2C8",
+            "salt": "wGDqOHrJfGDbvXEjLcDO0w"
+          },
+          "index": "afe21cfd1d6c666a28c9d76faaa881905d0aecfaadadd6b534ed5d7284ced72a",
+          "leaf_hash": "Z50ZHdlrb8-uZChAPah2SJy7Ure0mC0EV1L6HneSQis",
+          "path": [
+            "lnmRwEHlv-5_BKXYqzN5gxC2wJX_Q6jpA4tyKYXDX4s",
+            "sw2Lx4IdcQL1FFV04Lz90L406iWHObFUp3iof0YcJQQ",
+            "6qJy3fFWXE2datkzGdn8zLm60K4PaRzdU5jcSdyOTcQ",
+            "mf4neFIDwDV5eqT6D7Q1JDALms7Gac7ZDzBGA_sfG3k",
+            "6rsaNrTZJVA-VoBvjfJbmzpbg6b1Ejl7FRf8x9lsXm8",
+            "ehZtgd5zesuhaXCqB09YL295R0UENlLopSZxki3fUTI",
+            "TBZApbvafoVNeBOlsJRy6SEzO8EUx4oxj6GxiVTUgQk",
+            "9tML3sKfVpXnq3mjVT8OLM4ExtyOj_B6LI4niyu8sXI",
+            "cdTMK7auqQK4oi6mZ0vq3XIUp9t79x5gG4KPLQC-Ug8",
+            "2eUIa9y1DQUzyqe2q6bz1w3_mL2QB39qHbSxx-sloY0",
+            "nv3T1k8yS2kBClKlhMBbakGxTyYuW2K_HRsV5Gq4ByY",
+            "lVvb6Vs3hhfYke_JWi2ZTTpW-aEzAhy5zPwre8b66zo",
+            "rbomvdtxhbLT1U1SwY1XdMi7dX6GQqWe3ZzydnfwVfg",
+            "NigF2LVDxLcgtLxxStWNDzkO2TLtjDeWT6OgcJWS95I",
+            "ElJYZbxKVWPE6DwPNsULlNU4EQP2Mpfps-IhVgxRSus",
+            "7KOnumxkBBJ6OP_4kF3TuDdrn4rd6n3GQnG9QcH1WDI",
+            "r_9HGX0S2X3EgJCOfjqtMjwUk0P-Etqn0nQvHuByDA0",
+            "cedFl9Ou6k0X06ufKArSDvyXfJ30C_MsEgVRS_DGEsE"
+          ]
+        },
+        {
+          "leaf": {
+            "record_uri": "https://authority.example/v1/consent-records/car_example_0003",
+            "seq": 3,
+            "digest": "vvXHnTRX0ry3orGP3pUbI9N7rmw3J_mavZVO4ILPb2M",
+            "salt": "P_mnv7JFvTNcbeEajS7E8Q"
+          },
+          "index": "419e8b7c9839cbfc070bfc7e96c8f09d71bc55b88d0661f0d3c90aaae21eb7cb",
+          "leaf_hash": "HyJbeYE5iB80ORCOtT0IytVCL4Cat0DADnz5EHDJV_Q",
+          "path": [
+            "MfbVMtY7y7Mo-NPMlKQ5cWEA4y8Y7NniPsd9m-Yo2mU",
+            "wAmQf7cl9dTz4qk99xyavB1FwUvLZOJYTjv1nIJ-hW8",
+            "wAQNZe0n-3XWNBHcsM8Xc6LCGlgZ1AC2oRXKTYc1_yU",
+            "SX6fzR7DY2vKeAQTA4O7fK4Y9c860UHO4hdiV1suaCk",
+            "JPK4wIpYY3-aE1xVD5VWsKU7C-0pOfuTStEcsHuJa6E"
+          ]
+        },
+        {
+          "leaf": {
+            "record_uri": "https://authority.example/v1/consent-records/car_example_0004",
+            "seq": 3,
+            "digest": "e4IVKOJ1N03Y4tZ2A8Ysa7K_weqba04t5i41LomyMKU",
+            "salt": "qJVWCQ5CPiSV3JWm6JRpjA"
+          },
+          "index": "8bb144afdc032c41afc84d7f0ac592a12ba61f331713ee604e45d8012d6f980b",
+          "leaf_hash": "7KOnumxkBBJ6OP_4kF3TuDdrn4rd6n3GQnG9QcH1WDI",
+          "path": [
+            "5Qnv_hRXkrQBtom1aiF6GrNj6yw_ACM0yo92-bpYSOA",
+            "r_9HGX0S2X3EgJCOfjqtMjwUk0P-Etqn0nQvHuByDA0",
+            "cedFl9Ou6k0X06ufKArSDvyXfJ30C_MsEgVRS_DGEsE"
+          ]
+        },
+        {
+          "leaf": {
+            "record_uri": "https://authority.example/v1/consent-records/car_example_0005",
+            "seq": 3,
+            "digest": "rttfHvoBP-WmH9YnzjfoLC_oqKQJhqIQ9hiRyedStEI",
+            "salt": "tBOXDfcAnUbsvpdCFPq8Mw"
+          },
+          "index": "7c26ef9456e541dc6e5d73b8c5d10802b5cff83db40ecc5781540f7fc99bd22a",
+          "leaf_hash": "wAQNZe0n-3XWNBHcsM8Xc6LCGlgZ1AC2oRXKTYc1_yU",
+          "path": [
+            "Amd5jGgtGfdA4YJEcTG7p1fsp2FQ8a_8yovEIKIKs5o",
+            "SX6fzR7DY2vKeAQTA4O7fK4Y9c860UHO4hdiV1suaCk",
+            "JPK4wIpYY3-aE1xVD5VWsKU7C-0pOfuTStEcsHuJa6E"
+          ]
+        },
+        {
+          "leaf": {
+            "record_uri": "https://authority.example/v1/consent-records/car_example_0006",
+            "seq": 3,
+            "digest": "dKAk55mvHpDvD8EUHBnrrgTJ-2hNRzpzf0MtMLBuOVk",
+            "salt": "Nx8DYc-N97h-e5olfxu5pA"
+          },
+          "index": "4a09d2c2a912fcb95038796b748c08b77d747fcc3cf5f82f7d4fff4d49f23fc6",
+          "leaf_hash": "MfbVMtY7y7Mo-NPMlKQ5cWEA4y8Y7NniPsd9m-Yo2mU",
+          "path": [
+            "HyJbeYE5iB80ORCOtT0IytVCL4Cat0DADnz5EHDJV_Q",
+            "wAmQf7cl9dTz4qk99xyavB1FwUvLZOJYTjv1nIJ-hW8",
+            "wAQNZe0n-3XWNBHcsM8Xc6LCGlgZ1AC2oRXKTYc1_yU",
+            "SX6fzR7DY2vKeAQTA4O7fK4Y9c860UHO4hdiV1suaCk",
+            "JPK4wIpYY3-aE1xVD5VWsKU7C-0pOfuTStEcsHuJa6E"
+          ]
+        },
+        {
+          "leaf": {
+            "record_uri": "https://authority.example/v1/consent-records/car_example_0007",
+            "seq": 3,
+            "digest": "VMS1pyE4YwXFO2eZCcMh8I43YIpnVT8MIIkcWv2DwL4",
+            "salt": "FCYF9etzfl_pHBkHoN9SwA"
+          },
+          "index": "c5bf9aa767a76bef6734377168ebde4741b4f4d77f6d56a16aac8a2ab87da414",
+          "leaf_hash": "r_9HGX0S2X3EgJCOfjqtMjwUk0P-Etqn0nQvHuByDA0",
+          "path": [
+            "Z_Vegi2FiXI92DtZOaWOoOzQMe1MEiU5bngKU2NnZkg",
+            "cedFl9Ou6k0X06ufKArSDvyXfJ30C_MsEgVRS_DGEsE"
+          ]
+        },
+        {
+          "leaf": {
+            "record_uri": "https://authority.example/v1/consent-records/car_example_0008",
+            "seq": 3,
+            "digest": "C1nzyBxDihLC4x3G66L3CYhBQXtTtn9Izc3sW-mfll8",
+            "salt": "Xl-lXytA8vGQjiQ1rZVZ1g"
+          },
+          "index": "0f0f4430645d37c42fbafaeeafd4582812612d57e3e4a5b70a358d1b2bbd366e",
+          "leaf_hash": "SX6fzR7DY2vKeAQTA4O7fK4Y9c860UHO4hdiV1suaCk",
+          "path": [
+            "XJv1GeaA9e_bXqNcR9VfiElk8oAhnZbAj-E4-gL9C7M",
+            "JPK4wIpYY3-aE1xVD5VWsKU7C-0pOfuTStEcsHuJa6E"
+          ]
+        },
+        {
+          "leaf": {
+            "record_uri": "https://authority.example/v1/consent-records/car_example_22608",
+            "seq": 7,
+            "digest": "pnZrRDeZROLNXngQvcJmCpSMmfmS9US1y2JBuJti9mI",
+            "salt": "lN04x78V6EYoTPnGr7PsNw"
+          },
+          "index": "afe25dabbd7920236722d3bfceca8c923cac54d0a8f46c851fe4c3d0a1de9077",
+          "leaf_hash": "lnmRwEHlv-5_BKXYqzN5gxC2wJX_Q6jpA4tyKYXDX4s",
+          "path": [
+            "Z50ZHdlrb8-uZChAPah2SJy7Ure0mC0EV1L6HneSQis",
+            "sw2Lx4IdcQL1FFV04Lz90L406iWHObFUp3iof0YcJQQ",
+            "6qJy3fFWXE2datkzGdn8zLm60K4PaRzdU5jcSdyOTcQ",
+            "mf4neFIDwDV5eqT6D7Q1JDALms7Gac7ZDzBGA_sfG3k",
+            "6rsaNrTZJVA-VoBvjfJbmzpbg6b1Ejl7FRf8x9lsXm8",
+            "ehZtgd5zesuhaXCqB09YL295R0UENlLopSZxki3fUTI",
+            "TBZApbvafoVNeBOlsJRy6SEzO8EUx4oxj6GxiVTUgQk",
+            "9tML3sKfVpXnq3mjVT8OLM4ExtyOj_B6LI4niyu8sXI",
+            "cdTMK7auqQK4oi6mZ0vq3XIUp9t79x5gG4KPLQC-Ug8",
+            "2eUIa9y1DQUzyqe2q6bz1w3_mL2QB39qHbSxx-sloY0",
+            "nv3T1k8yS2kBClKlhMBbakGxTyYuW2K_HRsV5Gq4ByY",
+            "lVvb6Vs3hhfYke_JWi2ZTTpW-aEzAhy5zPwre8b66zo",
+            "rbomvdtxhbLT1U1SwY1XdMi7dX6GQqWe3ZzydnfwVfg",
+            "NigF2LVDxLcgtLxxStWNDzkO2TLtjDeWT6OgcJWS95I",
+            "ElJYZbxKVWPE6DwPNsULlNU4EQP2Mpfps-IhVgxRSus",
+            "7KOnumxkBBJ6OP_4kF3TuDdrn4rd6n3GQnG9QcH1WDI",
+            "r_9HGX0S2X3EgJCOfjqtMjwUk0P-Etqn0nQvHuByDA0",
+            "cedFl9Ou6k0X06ufKArSDvyXfJ30C_MsEgVRS_DGEsE"
+          ]
+        }
+      ],
+      "empty_places": {
+        "0101": "wAmQf7cl9dTz4qk99xyavB1FwUvLZOJYTjv1nIJ-hW8",
+        "10100": "NigF2LVDxLcgtLxxStWNDzkO2TLtjDeWT6OgcJWS95I",
+        "101010": "rbomvdtxhbLT1U1SwY1XdMi7dX6GQqWe3ZzydnfwVfg",
+        "1010110": "lVvb6Vs3hhfYke_JWi2ZTTpW-aEzAhy5zPwre8b66zo",
+        "10101110": "nv3T1k8yS2kBClKlhMBbakGxTyYuW2K_HRsV5Gq4ByY",
+        "101011110": "2eUIa9y1DQUzyqe2q6bz1w3_mL2QB39qHbSxx-sloY0",
+        "1010111110": "cdTMK7auqQK4oi6mZ0vq3XIUp9t79x5gG4KPLQC-Ug8",
+        "10101111110": "9tML3sKfVpXnq3mjVT8OLM4ExtyOj_B6LI4niyu8sXI",
+        "101011111110000": "mf4neFIDwDV5eqT6D7Q1JDALms7Gac7ZDzBGA_sfG3k",
+        "10101111111000101": "sw2Lx4IdcQL1FFV04Lz90L406iWHObFUp3iof0YcJQQ",
+        "1010111111100011": "6qJy3fFWXE2datkzGdn8zLm60K4PaRzdU5jcSdyOTcQ",
+        "10101111111001": "6rsaNrTZJVA-VoBvjfJbmzpbg6b1Ejl7FRf8x9lsXm8",
+        "1010111111101": "ehZtgd5zesuhaXCqB09YL295R0UENlLopSZxki3fUTI",
+        "101011111111": "TBZApbvafoVNeBOlsJRy6SEzO8EUx4oxj6GxiVTUgQk",
+        "1011": "ElJYZbxKVWPE6DwPNsULlNU4EQP2Mpfps-IhVgxRSus"
+      }
+    },
+    {
+      "id": "one-record",
+      "description": "a tree with one leaf: the root is the leaf's hash (proofs/one-leaf.json)",
+      "root": "7FuAW5CL_cuj7bDkxlBIlEHlPdULqr4Qg1Um3KP8hew",
+      "leaves": [
+        {
+          "leaf": {
+            "record_uri": "https://authority.example/v1/consent-records/car_example_0001",
+            "seq": 7,
+            "digest": "_7eqvy1_naXAuY99P0zq_DZ3ayqF3hCp7XZYEVks2C8",
+            "salt": "isRsgAtsVMVgbDHjRqPm2A"
+          },
+          "index": "afe21cfd1d6c666a28c9d76faaa881905d0aecfaadadd6b534ed5d7284ced72a",
+          "leaf_hash": "7FuAW5CL_cuj7bDkxlBIlEHlPdULqr4Qg1Um3KP8hew",
+          "path": []
+        }
+      ],
+      "empty_places": {}
+    }
+  ]
+}

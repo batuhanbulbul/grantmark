@@ -1,0 +1,856 @@
+{
+  "profile": "https://grantmark.example/spec/consent-authority-history/0.1.0",
+  "count": 84,
+  "cases": [
+    {
+      "id": "001",
+      "description": "commitment to the first event",
+      "record": "cases/001-unchanged-example.json",
+      "commitment": {
+        "seq": 1,
+        "digest": "cWsjhQCYsJ_lCpXCYkj2ulfaBcbHnmipdoYljz5FFho"
+      },
+      "expect": "valid"
+    },
+    {
+      "id": "002",
+      "description": "commitment to a middle event; later events do not matter",
+      "record": "cases/001-unchanged-example.json",
+      "commitment": {
+        "seq": 5,
+        "digest": "mVr92onBBzoMc9_vWfFGnN3ro9j98ApXa57le7sTF9s"
+      },
+      "expect": "valid"
+    },
+    {
+      "id": "003",
+      "description": "commitment to the last event",
+      "record": "cases/001-unchanged-example.json",
+      "commitment": {
+        "seq": 7,
+        "digest": "_7eqvy1_naXAuY99P0zq_DZ3ayqF3hCp7XZYEVks2C8"
+      },
+      "expect": "valid"
+    },
+    {
+      "id": "004",
+      "description": "commitment with the digest of the event before",
+      "record": "cases/001-unchanged-example.json",
+      "commitment": {
+        "seq": 6,
+        "digest": "mVr92onBBzoMc9_vWfFGnN3ro9j98ApXa57le7sTF9s"
+      },
+      "expect": "H1"
+    },
+    {
+      "id": "005",
+      "description": "the authority removed the event the commitment names, and signed the rest again",
+      "record": "history/records/withdrawal-removed.json",
+      "commitment": {
+        "seq": 7,
+        "digest": "_7eqvy1_naXAuY99P0zq_DZ3ayqF3hCp7XZYEVks2C8"
+      },
+      "expect": "H1"
+    },
+    {
+      "id": "006",
+      "description": "the authority replaced the event the commitment names, and signed the record again",
+      "record": "history/records/withdrawal-replaced.json",
+      "commitment": {
+        "seq": 7,
+        "digest": "_7eqvy1_naXAuY99P0zq_DZ3ayqF3hCp7XZYEVks2C8"
+      },
+      "expect": "H1"
+    },
+    {
+      "id": "007",
+      "description": "commitment to an event before the one that was replaced: it shows nothing about later events",
+      "record": "history/records/withdrawal-replaced.json",
+      "commitment": {
+        "seq": 5,
+        "digest": "mVr92onBBzoMc9_vWfFGnN3ro9j98ApXa57le7sTF9s"
+      },
+      "expect": "valid"
+    },
+    {
+      "id": "008",
+      "description": "commitment whose digest is not canonical base64url",
+      "record": "cases/001-unchanged-example.json",
+      "commitment": {
+        "seq": 5,
+        "digest": "mVr92onBBzoMc9_vWfFGnN3ro9j98ApXa57le7sTF9t"
+      },
+      "expect": "H0"
+    },
+    {
+      "id": "009",
+      "description": "commitment with an unknown member",
+      "record": "cases/001-unchanged-example.json",
+      "commitment": {
+        "seq": 5,
+        "digest": "mVr92onBBzoMc9_vWfFGnN3ro9j98ApXa57le7sTF9s",
+        "record_uri": "https://authority.example/v1/consent-records/car_example_0001"
+      },
+      "expect": "H0"
+    },
+    {
+      "id": "010",
+      "description": "a commitment, and proofs of three checkpoints",
+      "record": "cases/001-unchanged-example.json",
+      "commitment": {
+        "seq": 5,
+        "digest": "mVr92onBBzoMc9_vWfFGnN3ro9j98ApXa57le7sTF9s"
+      },
+      "proofs": [
+        "history/proofs/checkpoint-1.json",
+        "history/proofs/checkpoint-2.json",
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "valid"
+    },
+    {
+      "id": "011",
+      "description": "a tree with one leaf: the path is empty",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/one-leaf.json"
+      ],
+      "log": "history/logs/one-leaf.json",
+      "expect": "valid"
+    },
+    {
+      "id": "012",
+      "description": "another record of the same tree, whose index shares a long prefix: the path crosses empty places",
+      "record": "history/records/another-record.json",
+      "proofs": [
+        "history/proofs/checkpoint-4-another-record.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "valid"
+    },
+    {
+      "id": "013",
+      "description": "a path of 256 hashes, the longest there can be",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/path-of-256.json"
+      ],
+      "log": "history/logs/path-of-256.json",
+      "expect": "valid"
+    },
+    {
+      "id": "014",
+      "description": "a path with its first two hashes swapped",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/path-swapped.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H4"
+    },
+    {
+      "id": "015",
+      "description": "a path from the root down",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/path-reversed.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H4"
+    },
+    {
+      "id": "016",
+      "description": "a path without the leaf's sibling",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/path-shortened.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H4"
+    },
+    {
+      "id": "017",
+      "description": "a path that also lists the root",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/path-with-root.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H4"
+    },
+    {
+      "id": "018",
+      "description": "a path for a tree with one leaf",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/one-leaf-lengthened.json"
+      ],
+      "log": "history/logs/one-leaf.json",
+      "expect": "H4"
+    },
+    {
+      "id": "019",
+      "description": "the path of another record of the same tree",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/path-of-another-record.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H4"
+    },
+    {
+      "id": "020",
+      "description": "a root over two leaves for one record: the leaf where the record's index puts it",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/two-leaves-first.json"
+      ],
+      "log": "history/logs/two-leaves.json",
+      "expect": "valid"
+    },
+    {
+      "id": "021",
+      "description": "a root over two leaves for one record: the other leaf, for a rewritten history",
+      "record": "history/records/withdrawal-replaced.json",
+      "proofs": [
+        "history/proofs/two-leaves-second.json"
+      ],
+      "log": "history/logs/two-leaves.json",
+      "expect": "H4"
+    },
+    {
+      "id": "022",
+      "description": "the authority removed the last event after the checkpoint",
+      "record": "history/records/withdrawal-removed.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H2"
+    },
+    {
+      "id": "023",
+      "description": "the authority replaced the last event after the checkpoint",
+      "record": "history/records/withdrawal-replaced.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H2"
+    },
+    {
+      "id": "024",
+      "description": "a proof of another record",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4-another-record.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H2"
+    },
+    {
+      "id": "025",
+      "description": "a leaf that writes the host of record_uri in upper case",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/record-uri-upper-case.json"
+      ],
+      "log": "history/logs/record-uri-upper-case.json",
+      "expect": "H2"
+    },
+    {
+      "id": "026",
+      "description": "a response made before the checkpoint, without the event the leaf names",
+      "record": "history/records/older-response.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "unchecked"
+    },
+    {
+      "id": "027",
+      "description": "a response made at the checkpoint's as_of, without the event the leaf names",
+      "record": "history/records/older-response.json",
+      "proofs": [
+        "history/proofs/older-response-same-instant.json"
+      ],
+      "log": "history/logs/older-response-same-instant.json",
+      "expect": "unchecked"
+    },
+    {
+      "id": "028",
+      "description": "the same proof and a fresh response, dated after the checkpoint and still without the event",
+      "record": "history/records/withdrawal-removed.json",
+      "proofs": [
+        "history/proofs/older-response-same-instant.json"
+      ],
+      "log": "history/logs/older-response-same-instant.json",
+      "expect": "H2"
+    },
+    {
+      "id": "029",
+      "description": "a response made 1 ms after the checkpoint's as_of, without the event the leaf names",
+      "record": "history/records/older-response.json",
+      "proofs": [
+        "history/proofs/older-response-1-ms-later.json"
+      ],
+      "log": "history/logs/older-response-1-ms-later.json",
+      "expect": "H2"
+    },
+    {
+      "id": "030",
+      "description": "a checkpoint at the instant of the response",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-5.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "valid"
+    },
+    {
+      "id": "031",
+      "description": "a checkpoint after the response, which nothing has changed since",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-6.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "valid"
+    },
+    {
+      "id": "032",
+      "description": "an event added after the checkpoint with an earlier recorded_at",
+      "record": "history/records/event-added-later.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H3"
+    },
+    {
+      "id": "033",
+      "description": "the head is recorded in the millisecond of as_of, written 00.5Z and 00.500Z",
+      "record": "history/records/event-added-later.json",
+      "proofs": [
+        "history/proofs/head-at-as-of.json"
+      ],
+      "log": "history/logs/head-at-as-of.json",
+      "expect": "valid"
+    },
+    {
+      "id": "034",
+      "description": "the event after the leaf's is recorded in the millisecond of as_of",
+      "record": "history/records/event-added-later.json",
+      "proofs": [
+        "history/proofs/next-event-at-as-of.json"
+      ],
+      "log": "history/logs/next-event-at-as-of.json",
+      "expect": "H3"
+    },
+    {
+      "id": "035",
+      "description": "the event after the leaf's is recorded 1 ms after as_of",
+      "record": "history/records/event-added-later.json",
+      "proofs": [
+        "history/proofs/next-event-after-as-of.json"
+      ],
+      "log": "history/logs/next-event-after-as-of.json",
+      "expect": "valid"
+    },
+    {
+      "id": "036",
+      "description": "the leaf's event is recorded 1 ms after as_of",
+      "record": "history/records/event-added-later.json",
+      "proofs": [
+        "history/proofs/head-after-as-of.json"
+      ],
+      "log": "history/logs/head-after-as-of.json",
+      "expect": "H3"
+    },
+    {
+      "id": "037",
+      "description": "a record that was handed over: a proof of each authority from its own time in charge",
+      "record": "cases/094-authority-hands-the-record-to-its-successor.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json",
+        "history/proofs/successor-checkpoint-2.json"
+      ],
+      "log": "history/logs/both-authorities.json",
+      "expect": "valid"
+    },
+    {
+      "id": "038",
+      "description": "the old authority 1 ms before the hand-over, the new one at its instant",
+      "record": "cases/094-authority-hands-the-record-to-its-successor.json",
+      "proofs": [
+        "history/proofs/checkpoint-before-hand-over.json",
+        "history/proofs/successor-checkpoint-1.json"
+      ],
+      "log": "history/logs/both-authorities.json",
+      "expect": "valid"
+    },
+    {
+      "id": "039",
+      "description": "the old authority at the instant of the hand-over",
+      "record": "cases/094-authority-hands-the-record-to-its-successor.json",
+      "proofs": [
+        "history/proofs/old-authority-at-hand-over.json"
+      ],
+      "log": "history/logs/old-authority-at-hand-over.json",
+      "expect": "H5"
+    },
+    {
+      "id": "040",
+      "description": "the old authority after the hand-over",
+      "record": "cases/094-authority-hands-the-record-to-its-successor.json",
+      "proofs": [
+        "history/proofs/old-authority-after-hand-over.json"
+      ],
+      "log": "history/logs/old-authority-after-hand-over.json",
+      "expect": "H5"
+    },
+    {
+      "id": "041",
+      "description": "the new authority before the hand-over",
+      "record": "cases/094-authority-hands-the-record-to-its-successor.json",
+      "proofs": [
+        "history/proofs/new-authority-before-hand-over.json"
+      ],
+      "log": "history/logs/new-authority-before-hand-over.json",
+      "expect": "H5"
+    },
+    {
+      "id": "042",
+      "description": "a record that was handed over and back: a proof from each of the three times in charge",
+      "record": "history/records/handed-over-and-back.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json",
+        "history/proofs/handed-back-successor.json",
+        "history/proofs/handed-back-first-authority.json"
+      ],
+      "log": "history/logs/handed-back.json",
+      "expect": "valid"
+    },
+    {
+      "id": "043",
+      "description": "an authority that was never in charge",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/authority-never-in-charge.json"
+      ],
+      "log": "history/logs/authority-never-in-charge.json",
+      "expect": "H5"
+    },
+    {
+      "id": "044",
+      "description": "a signature by the authority's key that names another signer",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/another-signer.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H5"
+    },
+    {
+      "id": "045",
+      "description": "a checkpoint signed with ML-DSA-65",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/signed-ml-dsa-65.json"
+      ],
+      "log": "history/logs/signed-ml-dsa-65.json",
+      "expect": "valid"
+    },
+    {
+      "id": "046",
+      "description": "a checkpoint signed with PS256",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/signed-ps256.json"
+      ],
+      "log": "history/logs/signed-ps256.json",
+      "expect": "valid"
+    },
+    {
+      "id": "047",
+      "description": "signed with ES256 by a key that the authority's key set does not list",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/signed-es256.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H6"
+    },
+    {
+      "id": "048",
+      "description": "signed by somebody else's key in the authority's name",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/signed-by-stranger.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H6"
+    },
+    {
+      "id": "049",
+      "description": "a signature over a record attestation statement",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/attestation-statement.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H6"
+    },
+    {
+      "id": "050",
+      "description": "a signature over a statement that names another signer",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/statement-with-another-signer.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H6"
+    },
+    {
+      "id": "051",
+      "description": "signed_at 1 ms before as_of",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/signed-before-as-of.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H6"
+    },
+    {
+      "id": "052",
+      "description": "signed_at equal to as_of",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/signed-at-as-of.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "valid"
+    },
+    {
+      "id": "053",
+      "description": "no log",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "expect": "unchecked"
+    },
+    {
+      "id": "054",
+      "description": "no log, and a leaf that does not fit the record",
+      "record": "history/records/withdrawal-replaced.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "expect": "H2"
+    },
+    {
+      "id": "055",
+      "description": "a checkpoint that the log does not hold",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/without-checkpoint-4.json",
+      "expect": "H7"
+    },
+    {
+      "id": "056",
+      "description": "a rewritten history under a checkpoint for an earlier instant, logged after later ones",
+      "record": "history/records/withdrawal-replaced.json",
+      "proofs": [
+        "history/proofs/slipped-in.json"
+      ],
+      "log": "history/logs/slipped-in.json",
+      "expect": "H7"
+    },
+    {
+      "id": "057",
+      "description": "a second checkpoint with a number that is taken",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/number-used-twice.json"
+      ],
+      "log": "history/logs/number-used-twice.json",
+      "expect": "H7"
+    },
+    {
+      "id": "058",
+      "description": "the first checkpoint with that number, and the one after both",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json",
+        "history/proofs/checkpoint-5.json"
+      ],
+      "log": "history/logs/number-used-twice.json",
+      "expect": "valid"
+    },
+    {
+      "id": "059",
+      "description": "the log repeats the entry",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/repeated-entry.json",
+      "expect": "valid"
+    },
+    {
+      "id": "060",
+      "description": "the authority signed the same checkpoint again and logged it twice",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/signed-again.json",
+      "expect": "valid"
+    },
+    {
+      "id": "061",
+      "description": "a stranger's entries in the authority's name before the authority's own",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/stranger-entries.json",
+      "expect": "valid"
+    },
+    {
+      "id": "062",
+      "description": "the log holds the checkpoint only under a key that the key set does not list",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/entry-signed-by-stranger.json",
+      "expect": "H7"
+    },
+    {
+      "id": "063",
+      "description": "the log's entry was signed before as_of, the proof's signature after it",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/entry-signed-before-as-of.json",
+      "expect": "valid"
+    },
+    {
+      "id": "064",
+      "description": "a number below an earlier one, which no entry has taken, at a later instant",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/lower-number.json",
+      "expect": "valid"
+    },
+    {
+      "id": "065",
+      "description": "the log holds the checkpoint only in texts that are not its RFC 8785 form",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/other-forms.json",
+      "expect": "H7"
+    },
+    {
+      "id": "066",
+      "description": "texts that are not the RFC 8785 form of the checkpoint, and then the one that is",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/other-forms-then-right-form.json",
+      "expect": "valid"
+    },
+    {
+      "id": "067",
+      "description": "a replacement of a checkpoint whose protected header is padded to the longest value there can be",
+      "record": "history/records/withdrawal-replaced.json",
+      "proofs": [
+        "history/proofs/replacement.json"
+      ],
+      "log": "history/logs/longest-header.json",
+      "expect": "H7"
+    },
+    {
+      "id": "068",
+      "description": "a checkpoint whose protected header is padded to the longest value there can be",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/longest-header.json",
+      "expect": "valid"
+    },
+    {
+      "id": "069",
+      "description": "behind an entry with a still longer header, which is no signed checkpoint, the next one with its number counts",
+      "record": "history/records/withdrawal-replaced.json",
+      "proofs": [
+        "history/proofs/replacement.json"
+      ],
+      "log": "history/logs/header-too-long.json",
+      "expect": "valid"
+    },
+    {
+      "id": "070",
+      "description": "behind an entry with an additional jwk member of 70 000 characters, which is no signed checkpoint, the next one with its number counts",
+      "record": "history/records/withdrawal-replaced.json",
+      "proofs": [
+        "history/proofs/replacement.json"
+      ],
+      "log": "history/logs/additional-jwk-member.json",
+      "expect": "valid"
+    },
+    {
+      "id": "071",
+      "description": "as_of exactly five minutes after the log's time",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/as-of-5-min-ahead.json",
+      "expect": "valid"
+    },
+    {
+      "id": "072",
+      "description": "as_of five minutes and 1 ms after the log's time",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/as-of-5-min-1-ms-ahead.json",
+      "expect": "H7"
+    },
+    {
+      "id": "073",
+      "description": "a checkpoint logged too early, and again when its time had come",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/logged-early-and-again.json",
+      "expect": "valid"
+    },
+    {
+      "id": "074",
+      "description": "an entry dated years ahead, which does not count, takes neither the number nor the time from the next one",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/future-dated-entry.json",
+      "expect": "valid"
+    },
+    {
+      "id": "075",
+      "description": "a log whose times decrease",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/times-decrease.json",
+      "expect": "unchecked"
+    },
+    {
+      "id": "076",
+      "description": "a log without the time of an entry",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/time-missing.json",
+      "expect": "unchecked"
+    },
+    {
+      "id": "077",
+      "description": "a proof with an unknown member in its leaf",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/unknown-member.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H0"
+    },
+    {
+      "id": "078",
+      "description": "a proof whose jwk has a member that its thumbprint does not cover",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/additional-jwk-member.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H0"
+    },
+    {
+      "id": "079",
+      "description": "a salt that is not canonical base64url",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/salt-not-canonical.json"
+      ],
+      "log": "history/logs/salt-not-canonical.json",
+      "expect": "H0"
+    },
+    {
+      "id": "080",
+      "description": "a hash of the path that is not canonical base64url",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/path-not-canonical.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H0"
+    },
+    {
+      "id": "081",
+      "description": "a signature value that is not canonical base64url",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/signature-not-canonical.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H0"
+    },
+    {
+      "id": "082",
+      "description": "a proof with a duplicate member name",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/duplicate-member-name.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H0"
+    },
+    {
+      "id": "083",
+      "description": "a proof that is not UTF-8",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/not-utf-8.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H0"
+    },
+    {
+      "id": "084",
+      "description": "a proof written with white space, escapes and the number 7.0",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/written-differently.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "valid"
+    }
+  ]
+}

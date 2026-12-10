@@ -6,3 +6,4 @@
 
 # Test vectors are byte-exact: some test the raw text (R0).
 spec/test-vectors/cases/** -text
+spec/test-vectors/history/** -text

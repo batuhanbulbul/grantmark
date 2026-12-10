@@ -26,6 +26,7 @@ a reference with `reference_type: "consent_authority"`.
 | [`consent-authority-record.schema.json`](consent-authority-record.schema.json) | JSON Schema (2020-12) |
 | [`examples/digital-double.example.json`](examples/digital-double.example.json) | A complete record for a fictional digital replica license, with two agreement versions and seven events |
 | [`test-vectors/`](test-vectors/README.md) | Test vectors: records, each with the result a verifier must reach on it |
+| [`history.md`](history.md), [`history-proof.schema.json`](history-proof.schema.json) | An optional extension, proposed: showing to others than the authority that a record's history was not rewritten |
 
 ## How it fits together
 
@@ -79,6 +80,7 @@ ISO 3166-2, ISO 4217 and ISO 17442-2.
 | D21 | A rule about the state at an event's time judges the event against the events before it in `seq` order, that is, the record as it stood when the event was recorded. The derived state uses every event. | Appending an event never makes an earlier event invalid, so a valid record stays valid as it grows. The derived state still honours a withdrawal that was received earlier but recorded later. |
 | D22 | A hand-over to another authority is signed by the transferring authority over the whole `authority_transferred` event, `prev_digest` included, and the event names the transferring authority's key set. | The signature fixes the history the successor received: every earlier event, and through their `ref_digest` every agreement version with its signatures, every payment and every binding. A successor cannot replay it on a shortened or altered history. It does not fix what the serving authority states afresh in each response and attests itself: `authority`, `example`, `as_of`, `freshness`, `term_states` (derived) and `disclosures` (checked against their commitments). |
 | D23 | The change to post-quantum signatures needs no new mechanism: parties renew their evidence with a new version, and the attestation, made for every response, covers the history on the authority's word. Which algorithms still count is the consumer's policy, with no date in the rules ("Algorithm transition"). Added 2026-12-04. | A date in a rule would make a record's validity depend on when it is read. A signature the authority adds over a party's old signature cannot replace the party's own; saying so is more honest than a re-signing scheme the authority runs alone. |
+| D24 | Evidence against a rewritten history stands outside the record, in an optional [extension](history.md): a commitment in the asset, and proofs from checkpoints in a log that the authority does not run. A record verifies the same way without it. Added 2026-12-11, a proposal. | D10 helps only a party that kept an earlier response. A proof is made after the response it belongs to and renewed at every checkpoint, so it has no place in what the authority attests. |
 
 ## Signing statements
 
@@ -716,8 +718,9 @@ Germany from the campaign and withdraws the voice grant by e-mail.
 5. How verifiers authenticate to receive the full view.
 6. Privacy-preserving status checks. W3C Bitstring Status List gives one bit per entry, which
    cannot express a partly narrowed or partly withdrawn record.
-7. Paging of `events` and `asset_bindings` for records with many assets, and whether to log
-   event digests in a public transparency log.
+7. Paging of `events` and `asset_bindings` for records with many assets. Whether to log event
+   digests in a public transparency log has a proposed answer in the [history
+   extension](history.md): not per record, but as one root over the heads of all records.
 8. A mapping to ISO/IEC TS 27560:2023 consent record fields and the W3C Data Privacy
    Vocabulary.
 9. Minors, guardians and post-mortem rights, for a later version.
