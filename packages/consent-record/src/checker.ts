@@ -1038,6 +1038,17 @@ class Checker {
         if (instant(s.signed_at) > limit) {
           this.err('R14', `${sat}/signed_at`, `${where}: actor signed after the authority received the instruction`);
         }
+        if (e.type === 'resumed' && !byAuthority) {
+          // A signature given in advance, for a suspension that did not exist yet, lifts nothing:
+          // `ref_seq` is only a number, which the authority assigns.
+          const sus = this.suspensionBefore(e.ref_seq, before);
+          if (sus !== undefined && instant(s.signed_at) < instant(sus.recorded_at)) {
+            this.err('R14', `${sat}/signed_at`, `${where}: signed before the suspension it lifts was recorded`);
+          }
+        }
+      } else if (e.type === 'resumed' && !byAuthority) {
+        // The one instruction of a party that gives permission back (D25).
+        this.err('R14', at, `${where}: a party lifts a suspension only with its actor_signature`);
       }
       if (e.type === 'authority_transferred') {
         if (eff !== rec) {
@@ -1313,6 +1324,12 @@ class Checker {
     });
   }
 
+  /** The `suspended` event with this `seq` among the first `before` events. */
+  private suspensionBefore(seq: number, before: number): SuspendedEvent | undefined {
+    const first = this.suspensionsBySeq.get(seq)?.[0];
+    return first !== undefined && first < before ? (this.events[first] as SuspendedEvent) : undefined;
+  }
+
   /** R12 and R13 for a `resumed` event: it lifts its suspension (`ref_seq`) for `tid`. */
   private checkResumption(
     e: ResumedEvent,
@@ -1323,8 +1340,7 @@ class Checker {
     byAuthority: boolean,
   ): void {
     const eff = instant(e.effective_at);
-    const first = this.suspensionsBySeq.get(e.ref_seq)?.[0];
-    const sus = first !== undefined && first < before ? (this.events[first] as SuspendedEvent) : undefined;
+    const sus = this.suspensionBefore(e.ref_seq, before);
     if (sus !== undefined) this.work.spend(sus.term_ids.length);
     if (sus === undefined || !sus.term_ids.includes(tid)) {
       this.err('R13', `${at}/ref_seq`, `${where}: ref_seq is not a suspension of ${tid}`);
@@ -1345,10 +1361,9 @@ class Checker {
       // An authority's suspension: the authority in charge now (R10), also after a hand-over.
       ok = byAuthority;
     } else if (sus.on_behalf_of !== undefined) {
-      // A representative's suspension for the participant: the participant, or the same
-      // representative acting for the participant while still appointed (on_behalf_of is
-      // checked in checkEvents).
-      ok = e.actor === this.participant || (e.actor === sus.actor && e.on_behalf_of === this.participant);
+      // A representative's suspension for the participant: a representative only takes permission
+      // away, so the participant lifts it (D25).
+      ok = e.actor === this.participant;
     } else {
       ok = e.actor === sus.actor;
     }

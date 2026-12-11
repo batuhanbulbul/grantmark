@@ -110,7 +110,7 @@ to a *consent authority*: a service that holds and resolves the current consent 
 CAWG draft leaves the format of the authority's answer open. [`spec/`](spec/README.md)
 proposes one for consent to use a living adult's name, image, likeness and voice, for
 example for a digital replica: a JSON Schema, a complete example record, the validation
-rules and 320 test vectors. It is draft 0.2.0 and not endorsed by CAWG, DIF or C2PA.
+rules and 328 test vectors. It is draft 0.2.0 and not endorsed by CAWG, DIF or C2PA.
 
 `@grantmark/consent-record` verifies a record against the schema and every rule:
 

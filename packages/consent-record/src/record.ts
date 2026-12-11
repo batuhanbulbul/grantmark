@@ -336,6 +336,7 @@ interface EventBase {
   readonly channel: string;
   readonly evidence?: readonly Digest[];
   readonly note?: string;
+  /** Required for a hand-over, and for a party's `resumed` event (R14). */
   readonly actor_signature?: Signature;
   /** null for the first event only. */
   readonly prev_digest: string | null;

@@ -1,6 +1,6 @@
 {
   "profile": "https://grantmark.example/spec/consent-authority-record/0.2.0",
-  "count": 320,
+  "count": 328,
   "cases": [
     {
       "id": "001",
@@ -1368,7 +1368,7 @@
       "id": "228",
       "file": "cases/228-a-representative-lifts-its-own-suspension-for-the-participan.json",
       "description": "a representative lifts its own suspension for the participant",
-      "expect": "valid"
+      "expect": "R12"
     },
     {
       "id": "229",
@@ -1920,6 +1920,54 @@
       "id": "320",
       "file": "cases/320-a-ps256-signature-with-a-jwk-whose-alg-is-ps256.json",
       "description": "a PS256 signature with a jwk whose alg is PS256",
+      "expect": "valid"
+    },
+    {
+      "id": "321",
+      "file": "cases/321-the-participant-signs-the-lifting-of-a-suspension-it-made-by.json",
+      "description": "the participant signs the lifting of a suspension it made by e-mail",
+      "expect": "valid"
+    },
+    {
+      "id": "322",
+      "file": "cases/322-the-participant-s-suspension-lifted-without-its-signature.json",
+      "description": "the participant's suspension lifted without its signature",
+      "expect": "R14"
+    },
+    {
+      "id": "323",
+      "file": "cases/323-the-participant-s-suspension-lifted-with-the-authority-s-sig.json",
+      "description": "the participant's suspension lifted with the authority's signature",
+      "expect": "R14"
+    },
+    {
+      "id": "324",
+      "file": "cases/324-a-rights-holder-s-suspension-lifted-without-its-signature.json",
+      "description": "a rights holder's suspension lifted without its signature",
+      "expect": "R14"
+    },
+    {
+      "id": "325",
+      "file": "cases/325-a-resumption-signed-a-second-before-its-suspension-was-recor.json",
+      "description": "a resumption signed a second before its suspension was recorded",
+      "expect": "R14"
+    },
+    {
+      "id": "326",
+      "file": "cases/326-a-resumption-signed-at-the-instant-its-suspension-was-record.json",
+      "description": "a resumption signed at the instant its suspension was recorded",
+      "expect": "valid"
+    },
+    {
+      "id": "327",
+      "file": "cases/327-a-signed-resumption-that-takes-effect-ten-minutes-after-it-w.json",
+      "description": "a signed resumption that takes effect ten minutes after it was recorded",
+      "expect": "valid"
+    },
+    {
+      "id": "328",
+      "file": "cases/328-a-signed-resumption-that-takes-effect-after-as-of.json",
+      "description": "a signed resumption that takes effect after as_of",
       "expect": "valid"
     }
   ]

@@ -1046,8 +1046,10 @@ const PAIRS_FROM = Date.parse('2026-10-23T00:00:00Z');
  * The example up to version 2, then `pairs` pairs of events by the participant on the likeness
  * grant: a `suspended` event, then a `resumed` event that lifts it (`ref_seq`). Event i (from 0)
  * of these is recorded, received and in effect at 2026-10-23T00:00:00Z plus i seconds, and
- * carries an `actor_signature` that `signer` makes 20 s before. Each suspension finds the grant
- * in force, and each resumption finds it suspended by the suspension just before it (R13).
+ * carries an `actor_signature` that `signer` makes 20 s before for a suspension, and at that
+ * instant for a resumption, which is signed after its suspension was recorded (R14). Each
+ * suspension finds the grant in force, and each resumption finds it suspended by the suspension
+ * just before it (R13).
  *
  * `term_states` and `freshness` as spec/README.md, "Deriving the state", gives them. Without the
  * example's events 6 and 7 the voice grant is in force and the likeness grant not narrowed.
@@ -1073,7 +1075,7 @@ function suspensionPairsRecord(pairs: number, signer: ParticipantSigner): Consen
       ...(refSeq === undefined ? {} : { ref_seq: refSeq }),
       prev_digest: null,
     };
-    event.actor_signature = signer(record, event, isoSeconds(at - 20 * SECOND));
+    event.actor_signature = signer(record, event, isoSeconds(type === 'resumed' ? at : at - 20 * SECOND));
     events.push(event);
     return event.seq;
   };

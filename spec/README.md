@@ -10,8 +10,13 @@ tokens (2026-12-09, step 5 under "Signing statements") and the optional
 another algorithm verifies no signature (R7), and the salt of a disclosure has to decode (R19);
 an answer that is not a JWK Set leaves a signature unchecked instead of failing it (step 4); and
 step 5 says which certificate is the signer's, how a path length constraint counts, and which
-digest algorithms and TSTInfo elements a token may have. The schema, the profile identifier and
-the first 310 test vectors have not changed since draft 0.2.0 was published.
+digest algorithms and TSTInfo elements a token may have. Also of 2026-12-11: a party lifts a
+suspension only with its own signature (R14), and a suspension that a representative made for
+the participant is lifted by the participant (D25). The profile identifier has not changed since
+draft 0.2.0 was published, although a record that was valid then can be invalid now. The schema
+has changed only in the description of `actor_signature`. Of the first 310 test vectors, the 13
+with a `resumed` event of a party have changed: that event is now signed, and case 228 is no
+longer valid.
 
 A C2PA manifest can carry a CAWG consent assertion, `cawg.consent`. Each of its references
 points to an authoritative source; one kind of source is a *consent authority*, "a service
@@ -69,7 +74,7 @@ FIPS 204, ISO 3166-1, ISO 3166-2, ISO 4217 and ISO 17442-2.
 | D2 | Plain JSON described by JSON Schema, with `snake_case` names like `cawg.consent`. JSON-LD is not required. | Easy to implement and validate. A JSON-LD mapping can follow. |
 | D3 | `agreements[]` holds every signed version. Version n + 1 restates the whole agreement, names version n by digest and replaces it. `record_uri` never changes. | The draft lets the participant or an authorized representative "grant, extend, narrow, or withdraw terms at that authority at any time; such changes take effect in the authority's record and are visible through existing references without modification to the asset" (§4.2, rule 4), and leaves to the referenced source "which consent record replaces another" (§4.2, rule 5). |
 | D4 | Each signed agreement names `profile`, `record_uri` and `authority_id`. | A signed agreement cannot be presented under another record, or by an authority the parties did not choose unless that authority hands the record over with a signed `authority_transferred` event (D22). |
-| D5 | The participant signs every version personally, and so does every licensee of a grant. Any other party signs each version that changes something of its own: its party entry, a compensation item it pays or receives (or the grants that item pays for), a grant it holds, its asset terms or `asset_rights` entries, or the biometric declaration naming it as holder (R6). An authorized representative may co-sign and may submit narrowing, suspension and withdrawal for the participant, but never signs in the participant's place. | A version cannot change the entry of a party it keeps listed, or create, change or remove what a party declares, owes, is owed or holds as a licensee, without that party's signature. A party with nothing of its own left in the record may be dropped without signing. Dropping a term that is already withdrawn or ended changes nothing and needs no signature. Sublicensees hold their rights through a licensee and do not sign for the grant. Every licensee signs every version because a version replaces the whole agreement, including the prohibitions, end rules and other grants beside its license; licensees that should not depend on one another's signatures use separate records. For the participant this is stricter than the draft, which lets an authorized representative declare identity consent (§4.1) and grant or extend terms (§4.2, rule 4): the legal texts below ask for the individual's own signature or consent, and New York excludes digital replica use from a model's power of attorney. |
+| D5 | The participant signs every version personally, and so does every licensee of a grant. Any other party signs each version that changes something of its own: its party entry, a compensation item it pays or receives (or the grants that item pays for), a grant it holds, its asset terms or `asset_rights` entries, or the biometric declaration naming it as holder (R6). An authorized representative may co-sign and may submit narrowing, suspension and withdrawal for the participant, but never signs in the participant's place and never lifts a suspension for the participant (D25). | A version cannot change the entry of a party it keeps listed, or create, change or remove what a party declares, owes, is owed or holds as a licensee, without that party's signature. A party with nothing of its own left in the record may be dropped without signing. Dropping a term that is already withdrawn or ended changes nothing and needs no signature. Sublicensees hold their rights through a licensee and do not sign for the grant. Every licensee signs every version because a version replaces the whole agreement, including the prohibitions, end rules and other grants beside its license; licensees that should not depend on one another's signatures use separate records. For the participant this is stricter than the draft, which lets an authorized representative declare identity consent (§4.1) and grant or extend terms (§4.2, rule 4): the legal texts below ask for the individual's own signature or consent, and New York excludes digital replica use from a model's power of attorney. |
 | D6 | Every signature is a compact JWS with a detached, unencoded payload (RFC 7515, RFC 7797) over the RFC 8785 form of a *signing statement* (below). The public key is embedded; `kid` is its RFC 7638 thumbprint; `key_binding` says how the key is tied to the signer and who holds it. Algorithms are fully specified (`ES256`, `ES384`, `Ed25519`, `PS256`, `ML-DSA-65`). | No new cryptography. The statement binds profile, record, signer and time to what is signed. RFC 9864 deprecates the polymorphic `EdDSA` name. A grant can stay in force for many years, while NIST IR 8547 (§4.1.1) deprecates ECDSA, EdDSA and RSA after 2030 and disallows them after 2035; `ML-DSA-65` (FIPS 204, RFC 9964) is a post-quantum algorithm a record can use today. |
 | D7 | Every grant has an end, at most ten years after its start. A prohibition may have no end. | New York asks the consent to detail the duration of use. The ten-year cap is this profile's choice: it follows S. 4591 (not law), which limits a license to ten years while the individual is living. A prohibition only restricts, so an open end is safe. |
 | D8 | Between versions, a grant changes only through narrowing operations. Narrowings are cumulative and outlive later versions. Widening needs a new version signed by every required signer, or a new term. | The draft: "A later claim signer cannot widen a participant's grant" (§4.2, rule 3). In the proposed v0.22 the source alone decides which record replaces another (§4.2, rule 5); v0.21 also had a `supersedes_prior` flag, which v0.22 removes. Inside a record of this profile that order is fixed by version numbers (D3) and narrowing events. Keeping narrowings across versions stops an amendment from silently restoring something the participant removed. |
@@ -89,6 +94,7 @@ FIPS 204, ISO 3166-1, ISO 3166-2, ISO 4217 and ISO 17442-2.
 | D22 | A hand-over to another authority is signed by the transferring authority over the whole `authority_transferred` event, `prev_digest` included, and the event names the transferring authority's key set. | The signature fixes the history the successor received: every earlier event, and through their `ref_digest` every agreement version with its signatures, every payment and every binding. A successor cannot replay it on a shortened or altered history. It does not fix what the serving authority states afresh in each response and attests itself: `authority`, `example`, `as_of`, `freshness`, `term_states` (derived) and `disclosures` (checked against their commitments). |
 | D23 | The change to post-quantum signatures needs no new mechanism: parties renew their evidence with a new version, and the attestation, made for every response, covers the history on the authority's word. Which algorithms still count is the consumer's policy, with no date in the rules ("Algorithm transition"). Added 2026-12-04. | A date in a rule would make a record's validity depend on when it is read. A signature the authority adds over a party's old signature cannot replace the party's own; saying so is more honest than a re-signing scheme the authority runs alone. |
 | D24 | Evidence against a rewritten history stands outside the record, in an optional [extension](history.md): a commitment in the asset, and proofs from checkpoints in a log that the authority does not run. A record verifies the same way without it. Added 2026-12-11, a proposal. | D10 helps only a party that kept an earlier response. A proof is made after the response it belongs to and renewed at every checkpoint, so it has no place in what the authority attests. |
+| D25 | A party lifts a suspension only with its own signature, made once the suspension is recorded (R14), and only the participant lifts a suspension that a representative made for the participant (R12). A narrowing, suspension or withdrawal needs no signature (D9), unless it takes effect later than it was received (R11). Added 2026-12-11. | Lifting a suspension is the one instruction that gives permission back. Without these rules an authority could do it on its word alone, and a representative, who may also hold a license, on its own signature, while a new or wider grant needs the participant's signature (D5). `ref_seq` is only a number that the authority assigns, so a signature given in advance could be made to fit a later suspension. The case was raised in [issue #14][cawg-14]: "a party claiming a later grant the performer never made". A signature with a key that the authority holds, or that only the authority vouches for, is still no more than the authority's word ("Evaluating a use", step 3). |
 
 ## Signing statements
 
@@ -300,7 +306,7 @@ events whose `effective_at` is at or before `t`.
 | `issued`, `version_added` | the authority in charge | `version`, and `ref_digest`: the digest of the whole `agreements` item, signatures included. Recorded, and in effect, no earlier than every signature of the version. |
 | `narrowed`, `withdrawn` | identity grant: the participant, or an authorized representative with `on_behalf_of`; asset grant: the declaring rights holder | Grants only. `received_at` required. Takes effect at `received_at`, or later when `actor_signature` covers the later `effective_at`. Each narrowing operation, and each value it lists, must change the grant (R13). A withdrawal must take effect before the grant ends. |
 | `suspended` | as for `narrowed`, or the authority in charge | Grants only. From a party, timed like `narrowed`. |
-| `resumed` | the actor of the suspension it lifts (`ref_seq`); for a suspension made `on_behalf_of` the participant, the participant, or the same representative while still appointed, with `on_behalf_of`; for an authority's suspension, the authority in charge | Lifts that suspension for the listed terms. |
+| `resumed` | the actor of the suspension it lifts (`ref_seq`); for a suspension made `on_behalf_of` the participant, the participant; for an authority's suspension, the authority in charge | Lifts that suspension for the listed terms. From a party, `received_at` and `actor_signature` required (R11, R14). |
 | `payment_recorded` | the payer of the compensation item, or the authority | `ref` and `ref_digest` of the payment. `effective_at` is the payment's `paid_at`. The item's payer and payee, as it stands at `paid_at` (R15), are the payer and payee for every event about the payment. |
 | `payment_confirmed` | the payee, or a representative with `on_behalf_of` when the participant is the payee | |
 | `payment_disputed`, `payment_refunded` | the payer or the payee, or a representative with `on_behalf_of` when the participant is one of them | These and `payment_confirmed` take effect no earlier than the payment's `paid_at` and no later than they are recorded. A payment's status is the type of its last payment event in `seq` order. |
@@ -319,6 +325,25 @@ An authority cannot honour a signed `effective_at` earlier than the instruction'
 `actor_signature` (which covers another `effective_at`), and may keep a digest of the signed
 instruction in `evidence`. A client SHOULD sign an `effective_at` no earlier than the
 instruction can arrive.
+
+That way out does not exist for `resumed`. A party always signs it, once the suspension is
+recorded (R14, D25), and the signature covers `effective_at`. A resumption takes effect no
+earlier than it is recorded (R11), so the party signs an instant that leaves the authority time
+to record the event. An authority that takes the instruction online can propose that instant, a
+few minutes ahead. An authority that cannot record the event by then does not record it, and
+asks the party for a new instruction. The grant stays suspended until then.
+
+`signed_at` comes from the party's clock, but R14 compares it with times that the authority
+assigns: the `recorded_at` of the suspension and the `received_at` of the resumption. An
+authority that takes the instruction online can give the client its time. An authority does not
+record an instruction signed outside these limits, and asks for a new one.
+
+An event that names a party as its actor and has no `actor_signature` rests on the authority's
+word that the party sent it. That holds for a payment confirmation too. A narrowing, suspension
+or withdrawal without a signature permits no new use. But a withdrawal or an `end_earlier` also
+settles which end rule applies, and from which version (steps 5 and 8 of the derivation), and so
+whether published assets may stay. A consumer that doubts an unsigned withdrawal or
+`end_earlier` does not rely on that rule to keep published assets in use.
 
 An event is judged on the record as it stands when it is recorded (D21). An instruction
 that names something only a pending version adds is therefore valid only if recorded after
@@ -485,7 +510,8 @@ unreserved, reserved and percent-encoded characters only.
 - **R14** An `actor_signature` is made by the actor, no later than `received_at` (or
   `recorded_at`), over the statement given above: `authority_transfer` for a hand-over,
   `event_instruction` otherwise. No two events carry signatures over the same statement, so
-  a signed instruction cannot be recorded twice.
+  a signed instruction cannot be recorded twice. A `resumed` event whose actor is a party has
+  an `actor_signature`, made no earlier than the `recorded_at` of the suspension it lifts.
 - **R15** Payment ids are unique. Every payment has a `payment_recorded` event that takes
   effect at its `paid_at` and is recorded no earlier. Its compensation item is the one that
   stands at `paid_at`: in the latest version that contains it among the version in force
@@ -534,11 +560,15 @@ can apply these steps; any failure means no permission from this record.
    `as_of + max_age_seconds` and `next_change_at`.
 3. Decide whether to trust the authority, by its `id` and key set. Verification shows that
    the record is consistent and its signatures valid. It cannot show that the authority
-   recorded every instruction it received, or recorded `received_at` truthfully, and
-   `authority_verified` key bindings and `authority_managed` keys rest on the authority's
-   word. Which signature algorithms still count is decided here too ("Algorithm
-   transition"). An authority is known by its origin: the same-origin rule for `keys_uri` cannot tell
-   apart authorities that share one.
+   recorded every instruction it received, recorded `received_at` and `recorded_at` truthfully,
+   or named the right actor in an event without an `actor_signature`. For example, an authority
+   that records a party's suspension as its own can lift it, and one that dates a suspension
+   back can make it older than a signature given in advance; a party that reads the record sees
+   both, in the `actor` and the times of the event. `authority_verified` key bindings and
+   `authority_managed` keys rest on the authority's word too, also for a party that signed with
+   another key before. Which signature algorithms still count is decided here as well
+   ("Algorithm transition"). An authority is known by its origin: the same-origin rule for
+   `keys_uri` cannot tell apart authorities that share one.
 4. For an identity reference, `bound_actor` refers to one `cawg.identity` assertion of the
    manifest; the proposed v0.22 makes it a hashed URI (§4.3). Check that the hash matches that
    assertion: the consumer does this itself, the same way C2PA checks hashed URIs, because a
@@ -683,7 +713,7 @@ data about special-category processing (open question 12).
 
 | CAWG consent §5 (v0.21 with the additions proposed in v0.22): a consent authority ought to be able to express | Where |
 |---|---|
-| the declaring party, the party on whose behalf, and the basis for that authorization | `parties[]` (`roles`, `represents`, `authorization_basis`, `authorization_evidence`), `declared_by`, `signatures[]`, event `actor` and `on_behalf_of` |
+| the declaring party, the party on whose behalf, and the basis for that authorization | `parties[]` (`roles`, `represents`, `authorization_basis`, `authorization_evidence`), `declared_by`, `signatures[]`, event `actor`, `on_behalf_of` and `actor_signature` |
 | asset consent terms: AI training and data mining, licensing posture, derivative works, named contextual prohibitions, compensation | asset terms (`cawg.*` uses, `asset.derive`), `asset_rights[].posture`, `scope.prohibited_contexts`, `compensation[]` |
 | the grant: granted and prohibited uses, scope, consideration, term, parties | `terms[]` (`kind`, `uses`, `scope`, `compensation`, `valid_from`/`valid_until`, `licensees`) and `parties[]` |
 | identity consent terms covering name, image, likeness, voice, movement, mannerisms, persona | identity terms, `identity_attributes` |
@@ -780,6 +810,7 @@ or the [Creative Commons Attribution 4.0 International License][cc-by-4], at you
 
 [cawg-consent]: https://cawg.io/consent/1.0-draft+initial-version/
 [cawg-pr5]: https://github.com/decentralized-identity/cawg-consent-assertion/pull/5
+[cawg-14]: https://github.com/decentralized-identity/cawg-consent-assertion/issues/14
 [cc-by-4]: https://creativecommons.org/licenses/by/4.0/
 [apache-2]: https://www.apache.org/licenses/LICENSE-2.0
 [cawg-2026-10-05]: https://cawg.io/meeting-notes/2026-10-05/

@@ -858,7 +858,7 @@
         "keys_uri": { "$ref": "#/$defs/httpsUri", "description": "For `authority_transferred`: the JWK Set of the transferring authority, on its origin, listing the key of `actor_signature`." },
         "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/digest" }, "description": "Digests of what was received, for example the withdrawal e-mail." },
         "note": { "$ref": "#/$defs/text" },
-        "actor_signature": { "$ref": "#/$defs/signature", "description": "Signature by the actor. For `authority_transferred` it is required and covers the whole event without this member, and with it the history before the event. Otherwise it is optional and covers the instruction members." },
+        "actor_signature": { "$ref": "#/$defs/signature", "description": "Signature by the actor. For `authority_transferred` it is required and covers the whole event without this member, and with it the history before the event. Otherwise it covers the instruction members. A party's `resumed` event needs it (R14), and so does a narrowing, suspension or withdrawal that takes effect later than it was received (R11). For every other event it is optional." },
         "prev_digest": {
           "anyOf": [{ "$ref": "#/$defs/sha256Base64url" }, { "type": "null" }],
           "description": "base64url(SHA-256(UTF-8(JCS(previous event)))). null for the first event."
