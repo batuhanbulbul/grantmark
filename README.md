@@ -132,7 +132,7 @@ attestation is not post-quantum
 An optional [history extension](spec/history.md) lets others than the authority check that a
 record's history was not rewritten after the asset was signed, or after a checkpoint that
 holds it was logged: a commitment in the asset, and proofs from signed checkpoints in a log
-that the authority does not run. It is draft 0.1.0 with 84 test vectors of its own.
+that the authority does not run. It is draft 0.1.0 with 91 test vectors of its own.
 `--commitment`, `--history-proof` and `--log` check the evidence.
 
 The license record that the server publishes today (`/v1/licenses/{id}`) predates this

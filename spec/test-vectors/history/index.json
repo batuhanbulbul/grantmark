@@ -1,6 +1,6 @@
 {
   "profile": "https://grantmark.example/spec/consent-authority-history/0.1.0",
-  "count": 84,
+  "count": 91,
   "cases": [
     {
       "id": "001",
@@ -851,6 +851,76 @@
       ],
       "log": "history/logs/authority.json",
       "expect": "valid"
+    },
+    {
+      "id": "085",
+      "description": "a path of 257 hashes, one more than an index has bits",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/path-of-257.json"
+      ],
+      "log": "history/logs/path-of-257.json",
+      "expect": "H0"
+    },
+    {
+      "id": "086",
+      "description": "a salt of 15 octets",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/salt-too-short.json"
+      ],
+      "log": "history/logs/salt-too-short.json",
+      "expect": "H0"
+    },
+    {
+      "id": "087",
+      "description": "a path without the child of the root",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/path-without-last.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H4"
+    },
+    {
+      "id": "088",
+      "description": "an authority with two logs and two versions of checkpoint 4: the first version in the first log",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "valid"
+    },
+    {
+      "id": "089",
+      "description": "the first version in the second log",
+      "record": "cases/001-unchanged-example.json",
+      "proofs": [
+        "history/proofs/checkpoint-4.json"
+      ],
+      "log": "history/logs/second-log.json",
+      "expect": "H7"
+    },
+    {
+      "id": "090",
+      "description": "the second version, for a rewritten history, in the second log",
+      "record": "history/records/withdrawal-replaced.json",
+      "proofs": [
+        "history/proofs/checkpoint-4-other-version.json"
+      ],
+      "log": "history/logs/second-log.json",
+      "expect": "valid"
+    },
+    {
+      "id": "091",
+      "description": "the second version in the first log",
+      "record": "history/records/withdrawal-replaced.json",
+      "proofs": [
+        "history/proofs/checkpoint-4-other-version.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H7"
     }
   ]
 }

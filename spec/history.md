@@ -14,7 +14,7 @@ signed response. This extension lets others see one too:
 | Evidence | Made by | Shows |
 |---|---|---|
 | a **record commitment** in the asset | whoever signs the asset's claim | the record's history up to that point is the one the claim signer saw |
-| a **history proof** against a checkpoint in a log | the authority, with a log it does not run | the authority had committed to this history, for everyone alike, when the log recorded the checkpoint |
+| a **history proof** against a checkpoint in a log | the authority, with a log it does not run | the authority had committed to this history, for everyone who reads that log, when the log recorded the checkpoint |
 
 | File | Content |
 |---|---|
@@ -158,26 +158,66 @@ the verifier reads leaves the proof unchecked. In a log open to anyone, stranger
 about with entries that name the authority, so a log SHOULD take an authority's entries from
 that authority only, or the consumer needs a verifier without such a limit.
 
-So the checkpoints that count stand in one order, the same for everybody who sees the same key
-set and applies the same cut-offs. While neither changes, the authority cannot later slip in a
-checkpoint for an earlier instant, or replace a checkpoint: the first one stands. (What a change
-does is under ["What this does not show"](#what-this-does-not-show).) A verifier reports how many entries do not count, in two groups:
+So the checkpoints that count in a log stand in one order, the same for everybody who reads that
+log, sees the same key set and applies the same cut-offs. While neither of the last two changes,
+the authority cannot later slip in a checkpoint for an earlier instant, or replace a checkpoint:
+the first one stands. (What a change does is under ["What this does not
+show"](#what-this-does-not-show).) A verifier reports how many entries do not count, in two
+groups:
 
 - *conflicting*: the first point holds, another does not. The authority broke its own order, or
-  somebody else holds one of its keys. An entry that only repeats a checkpoint that already
-  counts (the same digest) is left out of this group;
+  somebody else holds one of its keys, or a log that breaks its promises shows another order. An
+  entry that only repeats a checkpoint that already counts (the same digest) is left out of this
+  group;
 - *unrecognized*: the first point does not hold. They may be a stranger's, in a log open to
   anyone, or the authority's own under a key that its key set does not show to this consumer.
 
-Which logs count is the consumer's choice, as which authorities do. If it consults several, it
-applies H7 to each. A transparency log with independent witnesses can meet the four points, and
-so can a public ledger. An RFC 3161 time-stamp on a checkpoint cannot by itself: it shows that
-the checkpoint existed, not that the authority made no other. How a consumer verifies the log's
-own promises depends on the log and is out of scope here.
+Which logs a consumer trusts is its own choice, as which authorities it trusts is. A transparency
+log with independent witnesses can meet the four points, and so can a public ledger. An RFC 3161
+time-stamp on a checkpoint cannot by itself: it shows that the checkpoint existed, not that the
+authority made no other. How a consumer verifies the log's own promises depends on the log and is
+out of scope here.
 
 The log holds one entry per checkpoint, none per record. An entry per record would tell anyone
 who holds one of the participant's assets when the record changed, a withdrawal included, for
 as long as the log exists, even after the record itself is gone.
+
+### Several logs
+
+That order holds within one log. An authority that uses two can give each another version of a
+checkpoint. Both logs then keep their four promises, and the witnesses of neither see anything
+wrong: they vouch for what one log shows, and do not compare it with another. A consumer that
+reads one log accepts the version that counts there. One that reads both accepts neither.
+
+The authority's continuity policy (`authority.continuity.policy_uri`) therefore names every log
+it uses, each with its *span*: from the `as_of` of the first checkpoint the log holds to that of
+the last one, both included, and without an end while the authority uses the log. This extension
+does not define the form of that list. The *logs of a checkpoint* are those whose span holds its
+`as_of`. A checkpoint in no span has no log, and its proof fails H7. A consumer that does not have
+the policy does not know the logs of a checkpoint: it checks the proof against the logs it knows
+of, and says that there may be others.
+
+A verifier checks H7 against one log at a time. A consumer SHOULD have the proof checked against
+all the logs of the checkpoint, at least one of which it has to trust. A log is *not checked*
+when the consumer does not consult it, when it cannot be read, or when the verifier leaves the
+proof unchecked against it, as it does when the log's times decrease. For a checkpoint that has a
+log, the first of these that applies decides:
+
+1. The checkpoint does not count in a log that was checked: H7 fails, whatever the others show.
+2. No log that the consumer trusts was checked: the proof is left unchecked.
+3. Some log was not checked: the proof is verified against the others, and the consumer says
+   which log is missing.
+4. The checkpoint counts in all its logs: the proof is verified.
+
+Two consumers that see the same key set and apply the same cut-offs cannot accept two versions of
+a checkpoint when both check it against the same log and that log keeps its promises. Two logs
+each are not always enough for that: of four, each consumer can take two that the other does not.
+A log that the consumer does not trust cannot make a proof hold, but it can make one fail, by
+leaving an entry out or showing another order. So the consumer says in which log H7 failed.
+
+After a hand-over, the record names only the policy of the authority that serves it. The logs of
+an earlier authority stand in that authority's own policy, which the consumer has to find by
+other means. What the successor says about them is the successor's word.
 
 ## The history proof
 
@@ -230,7 +270,8 @@ need not go on to the other rules after H0 fails, nor ask for outside data after
   statements"](README.md#signing-statements) finds and reads it. `signed_at` is not before
   `as_of`.
 - **H7** The log holds an entry with this checkpoint (the same digest), and that entry counts
-  ("The log").
+  ("The log"). Where the checkpoint has several logs, the consumer puts the results together
+  ("Several logs").
 
 **An older response.** When `leaf.seq` is beyond the record's last event and `as_of` is not
 before the record's `state.as_of`, the response was made before the checkpoint, which an honest
@@ -260,7 +301,9 @@ it verified, and which it left unchecked.
 
 1. Among the entries that count, take the first checkpoint with `as_of` at or after T. When the
    record was handed over, look at the entries of every authority that was in charge, each in
-   its own log, and take the first whose authority was in charge at that `as_of` (H5).
+   its own logs, and take the first whose authority was in charge at that `as_of` (H5). When an
+   authority has several logs, take the earliest that any of them gives within its span; H7 then
+   asks for it in each of its logs.
 2. Resolve the record, fetch the proof for that checkpoint, and verify both.
 3. Derive the state at T ("Deriving the state") from all events. An event recorded after the
    checkpoint can still take effect at or before T, such as a withdrawal received before T but
@@ -284,7 +327,11 @@ rewritten record fails H2 or H3 at each checkpoint that holds an event the rewri
 removed, or that was made between the date of an event added later and its adding. The
 participant, or a service acting for the participant, is best placed to do that; a consumer can
 ask for the proof of any earlier checkpoint. Someone who watches a log also looks at the
-conflicting entries and at gaps in the authority's numbers.
+conflicting entries and at gaps in the authority's numbers, and compares the authority's logs.
+Two different checkpoints with one number or one `as_of`, each in its own log, carry the
+signatures that prove the split to anyone: the authority made both, or somebody else holds one
+of its keys. A checkpoint that one log holds, and another whose span holds its `as_of` does not,
+is a sign of the same without that proof.
 
 ## What an authority does
 
@@ -293,8 +340,15 @@ conflicting entries and at gaps in the authority's numbers.
 - It makes checkpoints at a fixed interval, also when nothing changed, and states the interval
   and its logs in its continuity policy (`authority.continuity.policy_uri`). It publishes each
   one before it makes the next, and looks whether it counts: when the number is taken, by a
-  mistake or by a stolen key, it goes on with the next free one. If it uses several logs, it
-  publishes every checkpoint in each.
+  mistake or by a stolen key, it goes on with the next free one.
+- It uses few logs. One that meets the four points is enough. A second one is there for the day
+  the first one ends: earlier checkpoints can then still be checked against the second, though no
+  longer against both. It shows nothing more to a consumer that reads only one, and each log is
+  one more that can make a proof fail. An authority that uses several publishes the same signed
+  checkpoint in each before it makes the next, with a number that is free in all of them, and
+  looks whether it counts in each. (A checkpoint made again has other salts, so another root, and
+  splits the logs.) When a log is gone for good, the policy ends its span with the last
+  checkpoint that the log took.
 - It draws a fresh salt for each leaf of each checkpoint, and fresh random octets for each
   empty place. Otherwise the hashes in a path would show the holder of a neighbouring proof
   when the records under them last changed, and where no record stands.
@@ -325,8 +379,12 @@ conflicting entries and at gaps in the authority's numbers.
   twice, or date the hand-over back, so that its own later checkpoints no longer speak for the
   record (H5); one successor that plays along is enough (open question 10 of the profile). A
   long gap between T and the successor's first checkpoint is a sign of it.
-- **Two faces outside the log.** An authority that shows consumers different key sets, or names
-  them different logs, can keep them apart.
+- **What another log holds**, to a consumer that consults only some of the checkpoint's logs
+  ("Several logs").
+- **Two faces outside the log.** An authority that shows consumers different key sets, or
+  continuity policies that name different logs, can keep them apart. It can also change the logs
+  or their spans in its policy later. This extension asks for no signature on the policy: a
+  consumer that keeps the policies it saw can tell, but cannot prove it to others.
 - **A change of the key set.** The key set decides which entries count, and an entry that counts
   decides about those after it. So an authority can log two checkpoints for the same instant
   under two keys, list one of the keys, and change the outcome later. If it takes that key off

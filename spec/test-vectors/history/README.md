@@ -3,6 +3,10 @@
 Test vectors for the [history extension](../../history.md), draft 0.1.0. Each case is a record,
 evidence about its history, and the result a verifier must reach on that evidence.
 
+Some checkpoints are signed with `ML-DSA-65`. Node.js has such keys from version 24.6 on (24.7 in
+Web Crypto), so with an earlier one these cases, and some of the [record vectors](../README.md),
+cannot pass.
+
 | File | Content |
 |---|---|
 | `index.json` | `{profile, count, cases: [{id, description, record, commitment?, proofs?, log?, expect}]}` |
@@ -39,6 +43,15 @@ tools from rewriting them.
 `key-sets.json` lists an `Ed25519`, a `PS256` and an `ML-DSA-65` key for each authority and no
 `ES256` key, so the checkpoint signed with `ES256` fails H6: its signature verifies, but its key
 is not listed.
+
+A case names one log, and `expect` speaks of that log. Four cases belong together: an authority
+with two logs (`logs/authority.json` and `logs/second-log.json`, the second as it stood after
+checkpoint 4) has given each another version of that checkpoint. Each version is valid in one log
+and fails H7 in the other, so a consumer that consults both, as the extension asks under
+["Several logs"](../../history.md#several-logs), accepts neither.
+
+The proof with a path of 257 hashes is right in all else for a verifier that takes the bit after
+the last one of the index for 0. The proof with a salt of 15 octets is right in all else.
 
 ## The trees
 
