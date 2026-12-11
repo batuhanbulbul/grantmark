@@ -112,10 +112,17 @@ export class PaymentService {
     }
 
     const { operatorWallet, operatorFeeBps } = this.config;
+    // An operator that is the rights holder takes no fee from itself: two transfers to one
+    // account could not be told apart when the payment is verified.
+    const feeBps = operatorWallet === undefined || operatorWallet === wallet ? 0 : operatorFeeBps;
     const payees: { role: PayeeRole; wallet: string; bps: number }[] = [
-      { role: 'rights_holder', wallet, bps: 10_000 - operatorFeeBps },
-      ...(operatorWallet !== undefined && operatorFeeBps > 0 ? [{ role: 'operator_fee' as const, wallet: operatorWallet, bps: operatorFeeBps }] : []),
+      { role: 'rights_holder', wallet, bps: 10_000 - feeBps },
+      ...(operatorWallet !== undefined && feeBps > 0 ? [{ role: 'operator_fee' as const, wallet: operatorWallet, bps: feeBps }] : []),
     ];
+    // A transfer from a wallet to itself moves nothing, so such a payment could never be verified.
+    if (payees.some((payee) => payee.wallet === payer)) {
+      return refuse(400, 'invalid_request', 'this payer wallet receives part of the payment; pay from another wallet');
+    }
     const now = this.now();
     const id = newId('pay', now.getTime());
     const expiresAt = new Date(now.getTime() + PAYMENT_TIMEOUT_SECONDS * 1000);
@@ -189,9 +196,10 @@ export class PaymentService {
   }
 
   /**
-   * Settles open payments whose transaction was never reported, by scanning for their memo on
-   * devnet, and expires stale ones. Returns how many licenses were issued. Passes never overlap,
-   * so a slow devnet cannot pile them up.
+   * Settles payments whose transaction was never reported, by scanning for their memo on devnet,
+   * and expires stale ones. A payment that failed with the transaction its client reported is
+   * looked for too, until its window has closed. Returns how many licenses were issued. Passes
+   * never overlap, so a slow devnet cannot pile them up.
    */
   async poll(): Promise<number> {
     if (this.polling) return 0;
@@ -202,7 +210,7 @@ export class PaymentService {
       // read once per pass, so the devnet calls grow with payees, not with open payments. A
       // payment whose account could not be read waits for the next pass.
       const scans = new Map<string, Promise<AccountScan | undefined>>();
-      for (const payment of this.payments.open()) {
+      for (const payment of this.payments.awaited(new Date(this.now().getTime() - EXPIRY_GRACE_MS - 2 * FINALITY_MS))) {
         const account = this.provider.paymentAccount(payment.request);
         let scan = scans.get(account ?? '');
         if (scan === undefined) {
@@ -238,7 +246,8 @@ export class PaymentService {
   private async pollOne(payment: StoredPayment, scan: AccountScan): Promise<boolean> {
     // The memo finds the payment whichever transaction carried it: a wallet may resend a
     // transaction after the one the client reported was dropped. A transaction can carry
-    // several memos, so one that settled another payment is passed over.
+    // several memos, so one that settled another payment is passed over. The one reported for a
+    // failed payment is not: it may have been reported while devnet could not be asked.
     let lookupFailed = false;
     const found = await this.provider
       .findPayment(payment.request, { recent: scan.entries, skip: (signature) => this.settledElsewhere(payment, signature) })
@@ -249,12 +258,15 @@ export class PaymentService {
     // The client may have reported a transaction, or a check may have closed the payment, while
     // devnet was asked: each step works from the stored state.
     let current = this.payments.get(payment.id)!;
-    if (!isOpen(current)) return false;
-    if (found !== undefined && found !== current.reportedSignature) {
+    const failed = current.status === 'failed';
+    if (!isOpen(current) && !failed) return false;
+    if (found !== undefined && (failed || found !== current.reportedSignature)) {
       if ((await this.settleStored(current, found, { by: 'memo' })).kind === 'token') return true;
       current = this.payments.get(payment.id)!;
       if (!isOpen(current)) return false;
     }
+    // Only a transaction that pays it changes a failed payment.
+    if (failed) return false;
 
     // Past this, every transaction that could pay the request was finalized before the read (among
     // the account's last 100). The payment may expire only after such a read that found nothing
@@ -343,8 +355,10 @@ export class PaymentService {
       return { kind: 'pending', payment: current };
     }
     const stale = this.now().getTime() > payment.expiresAt.getTime() + EXPIRY_GRACE_MS;
+    // A client's report alone never expires a payment: the poller reads the payee account first.
+    const expired = stale && (check.by === 'recheck' || current.status === 'expired');
     const status =
-      result.status === 'failed' || result.status === 'processing' ? result.status : stale ? 'expired' : 'requires_payment';
+      result.status === 'failed' || result.status === 'processing' ? result.status : expired ? 'expired' : 'requires_payment';
     return { kind: 'pending', payment: this.payments.update(payment.id, { status, reportedSignature: signature, reason: result.reason }) };
   }
 

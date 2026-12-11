@@ -109,9 +109,22 @@ export class PaymentStore {
     return row && toPayment(row);
   }
 
-  /** Payments that may still be paid or finalized. */
-  open(): StoredPayment[] {
-    return (this.db.prepare("SELECT * FROM payments WHERE status IN ('requires_payment', 'processing') ORDER BY created_at").all() as Row[]).map(toPayment);
+  /**
+   * Payments to look for on devnet: the open ones, and the failed ones that expire at or after
+   * `failedSince`. A failed one was reported with a transaction that does not pay it, but may
+   * have been paid by another. One whose license request is already paid for is left out.
+   */
+  awaited(failedSince: Date): StoredPayment[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM payments AS p
+         WHERE status IN ('requires_payment', 'processing')
+            OR (status = 'failed' AND expires_at >= ?
+                AND NOT EXISTS (SELECT 1 FROM payments WHERE license_request_id = p.license_request_id AND status = 'succeeded'))
+         ORDER BY created_at`,
+      )
+      .all(failedSince.toISOString()) as Row[];
+    return rows.map(toPayment);
   }
 
   /** Changes an unsettled payment; a succeeded payment is final and stays as it is. */

@@ -28,7 +28,7 @@ export interface PaymentInput {
   readonly amount: { readonly value: string; readonly currency: string };
   /** The payer's wallet (Solana). */
   readonly payer?: string | undefined;
-  /** Who is paid; basis points must add up to 10,000. */
+  /** Who is paid, each at a wallet of its own; basis points must add up to 10,000. */
   readonly payees: readonly { readonly role: PayeeRole; readonly wallet: string; readonly bps: number }[];
   /** The license terms the payment is for (HCRN, usage, client, …); part of the commitment. */
   readonly terms: Readonly<Record<string, unknown>>;
@@ -122,6 +122,8 @@ export class SolanaUsdcDevnet implements PaymentProvider<SolanaPaymentRequest> {
     if (input.amount.currency !== 'USD') throw new RangeError('prices must be in USD (settled 1:1 in devnet USDC)');
     if (input.payer === undefined || !isAddress(input.payer)) throw new RangeError('a valid payer wallet address is required');
     const payer = input.payer;
+    // Each payee's transfer is verified by its account, so two to one account would be ambiguous.
+    if (new Set(input.payees.map((p) => p.wallet)).size !== input.payees.length) throw new RangeError('each payee needs a wallet of its own');
     await this.ensureDevnet();
 
     const total = toBaseUnits(input.amount.value, USDC_DECIMALS);

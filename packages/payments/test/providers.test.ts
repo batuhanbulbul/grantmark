@@ -118,6 +118,16 @@ describe('SolanaUsdcDevnet.createPaymentRequest', () => {
   });
 });
 
+describe('SolanaUsdcDevnet.createPaymentRequest with one wallet twice', () => {
+  it('refuses two payees that share a wallet, whose transfers could not be told apart', async () => {
+    const payees = [
+      { role: 'rights_holder' as const, wallet: RIGHTS_HOLDER, bps: 5000 },
+      { role: 'operator_fee' as const, wallet: RIGHTS_HOLDER, bps: 5000 },
+    ];
+    await expect(new SolanaUsdcDevnet(new FakeRpc()).createPaymentRequest(input({ payees }))).rejects.toThrow(/wallet of its own/);
+  });
+});
+
 describe('SolanaUsdcDevnet.verifyPayment', () => {
   // The recorded transaction pays 1000 base units to RIGHTS_HOLDER's USDC account with a UUID memo.
   const recordedRequest = async (rpc: FakeRpc) => {

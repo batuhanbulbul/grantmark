@@ -148,6 +148,31 @@ describe('POST /olp/token: payment request (402, Grantmark extension)', () => {
     expect(await json(response)).toMatchObject({ error: 'invalid_request' });
   });
 
+  it.each([
+    ['the rights holder', RIGHTS_HOLDER],
+    ['the operator', OPERATOR],
+  ])('refuses a payer that is paid itself: %s', async (_, payer) => {
+    const response = await token({ payer });
+    expect(response.status).toBe(400);
+    expect((await json(response)).error_description).toMatch(/pay from another wallet/);
+    expect(services.payments.awaited(new Date(0))).toEqual([]);
+  });
+
+  it('asks for one transfer when the operator is the rights holder', async () => {
+    const own = loadConfig({ PUBLIC_BASE_URL: 'https://grantmark.test', REGISTRY_ID: 'https://grantmark.test/registry', LICENSE_SERVER_URL: 'https://grantmark.test/olp', OPERATOR_WALLET: RIGHTS_HOLDER, OPERATOR_FEE_BPS: '5000' });
+    services = createServices(openDatabase(':memory:'), own, () => clock, { solanaRpc: rpc });
+    clock = new Date('2026-09-20T10:00:00Z');
+    seedPersonas(services.registry, own);
+    services.payees.setRightsHolderWallet(MIRA, RIGHTS_HOLDER);
+    services.clients.create('Demo Studio', { clientId: 'demo-studio', secret: 'demo-studio-secret-value' });
+    app = createApp(services, own);
+    clock = new Date('2026-10-01T12:00:00Z');
+    const { id, request } = await startPayment();
+    expect(request.splits).toEqual([expect.objectContaining({ role: 'rights_holder', wallet: RIGHTS_HOLDER, amount: '5000000' })]);
+    payOnChain(request);
+    expect((await token({ payment_id: id, payment_evidence: SIGNATURE })).status).toBe(200);
+  });
+
   it('refuses when the rights holder has no payee wallet', async () => {
     const response = await token({ payer: PAYER, license: offerOf('HCRN-0000-006B-J'), resource: 'HCRN-0000-006B-J' });
     expect(response.status).toBe(403);
@@ -355,7 +380,7 @@ describe('payment storage', () => {
     expect((await json(response)).error_description).toMatch(/already paid for this license request/);
     // The money arrived, so the transaction stays on record for a refund.
     expect(services.payments.get(second.payment.id)).toMatchObject({ status: 'failed', reportedSignature: OTHER_SIGNATURE });
-    expect(services.payments.open().map((p) => p.id)).not.toContain(second.payment.id);
+    expect(services.payments.awaited(new Date(0)).map((p) => p.id)).not.toContain(second.payment.id);
   });
 
   it('does not report an unexpected storage error as a replay', async () => {
@@ -399,6 +424,118 @@ describe('payment poller (fallback when the client never reports the signature)'
     rpc.history = [{ signature: SIGNATURE, err: null, memo: `[47] ${request.memo}`, blockTime: null }];
     expect(await services.paymentService.poll()).toBe(1);
     expect(services.payments.get(id)).toMatchObject({ status: 'succeeded', externalRef: SIGNATURE });
+  });
+
+  it.each([
+    ['a transaction that does not pay', OTHER_SIGNATURE],
+    ['something that is no signature', 'not-a-signature'],
+  ])('still finds the payment after the client reported %s', async (_, evidence) => {
+    const { id, request } = await startPayment();
+    const wrong = parsedTransactionFor(request, { signature: OTHER_SIGNATURE, paidAt: new Date(clock.getTime() + 5_000), underpay: true });
+    rpc.finalized.set(OTHER_SIGNATURE, wrong);
+    expect((await json(await token({ payment_id: id, payment_evidence: evidence }))).payment).toMatchObject({ status: 'failed' });
+    expect(await services.paymentService.poll()).toBe(0);
+    expect(services.payments.get(id)?.status).toBe('failed');
+
+    payOnChain(request);
+    rpc.history = [SIGNATURE, OTHER_SIGNATURE].map((signature) => ({ signature, err: null, memo: `[47] ${request.memo}`, blockTime: null }));
+    expect(await services.paymentService.poll()).toBe(1);
+    expect(services.payments.get(id)).toMatchObject({ status: 'succeeded', externalRef: SIGNATURE });
+    expect(services.licenses.licenseForRequest(request.licenseRequestId)).toBeDefined();
+  });
+
+  it('keeps a failed payment failed, for the same reason, until a transaction pays it', async () => {
+    const { id, request } = await startPayment();
+    const wrong = parsedTransactionFor(request, { signature: OTHER_SIGNATURE, paidAt: new Date(clock.getTime() + 5_000), underpay: true });
+    rpc.finalized.set(OTHER_SIGNATURE, wrong);
+    const { payment } = await json(await token({ payment_id: id, payment_evidence: OTHER_SIGNATURE }));
+    expect(payment.status).toBe('failed');
+    const before = services.payments.get(id)!;
+    let reads = 0;
+    rpc.getTransaction = async () => {
+      reads++;
+      return null; // a node that lags behind
+    };
+    const deadline = before.expiresAt.getTime();
+    // One that carries the memo is read once a pass, as for an open payment; another one never.
+    for (const [listed, expected] of [[true, 2], [false, 0]] as const) {
+      reads = 0;
+      rpc.history = listed ? [{ signature: OTHER_SIGNATURE, err: null, memo: `[47] ${request.memo}`, blockTime: null }] : [];
+      for (const at of [clock.getTime() + 60_000, deadline + 190_000]) {
+        clock = new Date(at);
+        await services.paymentService.poll();
+      }
+      clock = new Date(deadline - 60_000);
+      expect(reads).toBe(expected);
+      expect(services.payments.get(id)).toMatchObject({ status: 'failed', reason: before.reason });
+    }
+  });
+
+  it('settles a failed payment with the transaction its client reported while devnet was unavailable', async () => {
+    const { id, request } = await startPayment();
+    await token({ payment_id: id, payment_evidence: 'not-a-signature' });
+    expect(services.payments.get(id)?.status).toBe('failed');
+    payOnChain(request);
+    const read = rpc.getTransaction.bind(rpc);
+    rpc.getTransaction = async () => {
+      throw new Error('429 Too Many Requests');
+    };
+    expect((await token({ payment_id: id, payment_evidence: SIGNATURE })).status).toBe(402);
+    expect(services.payments.get(id)).toMatchObject({ status: 'failed', reportedSignature: SIGNATURE });
+    rpc.getTransaction = read;
+    rpc.history = [{ signature: SIGNATURE, err: null, memo: `[47] ${request.memo}`, blockTime: null }];
+    expect(await services.paymentService.poll()).toBe(1);
+    expect(services.payments.get(id)).toMatchObject({ status: 'succeeded', externalRef: SIGNATURE });
+  });
+
+  it('settles a payment that failed only because the node once answered without the outcome', async () => {
+    const { id, request } = await startPayment();
+    const tx = payOnChain(request);
+    rpc.finalized.set(SIGNATURE, { ...tx, meta: null });
+    expect((await json(await token({ payment_id: id, payment_evidence: SIGNATURE }))).payment.status).toBe('failed');
+    rpc.finalized.set(SIGNATURE, tx);
+    rpc.history = [{ signature: SIGNATURE, err: null, memo: `[47] ${request.memo}`, blockTime: null }];
+    expect(await services.paymentService.poll()).toBe(1);
+    expect(services.payments.get(id)).toMatchObject({ status: 'succeeded', externalRef: SIGNATURE });
+  });
+
+  it('still finds a payment whose client reported an unseen transaction after the deadline', async () => {
+    const { id, request } = await startPayment();
+    const deadline = services.payments.get(id)!.expiresAt.getTime();
+    clock = new Date(deadline + 121_000);
+    expect((await json(await token({ payment_id: id, payment_evidence: OTHER_SIGNATURE }))).payment.status).not.toBe('expired');
+    expect(services.payments.get(id)?.status).toBe('requires_payment');
+    rpc.finalized.set(SIGNATURE, parsedTransactionFor(request, { signature: SIGNATURE, paidAt: new Date(deadline + 110_000) }));
+    rpc.history = [{ signature: SIGNATURE, err: null, memo: `[47] ${request.memo}`, blockTime: null }];
+    expect(await services.paymentService.poll()).toBe(1);
+    expect(services.payments.get(id)).toMatchObject({ status: 'succeeded', externalRef: SIGNATURE });
+  });
+
+  it('does not reopen an expired payment for a report of an unseen transaction', async () => {
+    const { id } = await startPayment();
+    clock = new Date(clock.getTime() + 20 * 60_000);
+    await services.paymentService.poll();
+    expect(services.payments.get(id)?.status).toBe('expired');
+    await token({ payment_id: id, payment_evidence: OTHER_SIGNATURE });
+    expect(services.payments.get(id)?.status).toBe('expired');
+  });
+
+  it('stops looking for a failed payment once its window has closed', async () => {
+    const { id } = await startPayment();
+    await token({ payment_id: id, payment_evidence: 'not-a-signature' });
+    const deadline = services.payments.get(id)!.expiresAt.getTime();
+    let scans = 0;
+    rpc.getSignaturesForAddress = async () => {
+      scans++;
+      return [];
+    };
+    clock = new Date(deadline + 3 * 60_000);
+    await services.paymentService.poll();
+    expect(scans).toBe(1);
+    clock = new Date(deadline + 5 * 60_000);
+    await services.paymentService.poll();
+    expect(scans).toBe(1);
+    expect(services.payments.get(id)?.status).toBe('failed');
   });
 
   it('scans once more before it expires a stale request', async () => {

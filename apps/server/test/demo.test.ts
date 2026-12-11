@@ -148,7 +148,7 @@ describe('POST /v1/demo/licenses (the demo studio, server side)', () => {
     const response = await postJson('/v1/demo/licenses', { hcrn: MIRA, license: 1, scope: 'image', payer: PAYER });
     expect(response.status).toBe(400);
     expect(await json(response)).toMatchObject({ error: 'invalid_request' });
-    expect(services.payments.open()).toEqual([]);
+    expect(services.payments.awaited(new Date(0))).toEqual([]);
   });
 
   it('refuses a minor exactly like /olp/token', async () => {
