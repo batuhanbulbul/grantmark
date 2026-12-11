@@ -1320,6 +1320,31 @@ describe('not prevented: a change of the key set, and different cut-offs', () =>
   });
 });
 
+describe('attack: an authority with two logs gives each something else', () => {
+  const forged = withoutWithdrawal(example);
+
+  it('another version of a checkpoint: nothing shows in one log, and neither version counts in both', async () => {
+    const [honest, rewritten] = [makeCheckpoint(example, 4, AS_OF[3]), makeCheckpoint(forged, 4, AS_OF[3])];
+    const [first, second] = [honest, rewritten].map((made) => [...log.slice(0, 3), made.entry]) as [LogEntry[], LogEntry[]];
+    const check = (record: ConsentRecord, made: Made, entries: LogEntry[]) => verifyHistory(record, { proofs: [made.proof] }, resolversFor(record, entries));
+
+    for (const result of [await check(example, honest, first), await check(forged, rewritten, second)]) {
+      expect(verifiedProof(result)).toMatchObject({ number: 4, conflictingEntries: 0, unrecognizedEntries: 0 });
+    }
+    expectOnly(await check(example, honest, second), 'H7', { proofs: [honest.proof] });
+    expectOnly(await check(forged, rewritten, first), 'H7', { proofs: [rewritten.proof] });
+  });
+
+  it('a checkpoint that only one log holds: that log shows that the next one is not the first after T', async () => {
+    const between = plus(AS_OF[2], 3_600_000);
+    const hidden = makeCheckpoint(example, 5, between);
+    const [first, second] = [[...log.slice(0, 3), hidden.entry, ...log.slice(3)], log];
+    expect(verifiedProof(await verifyExample({ proofs: [checkpoints[3].proof] }, first))).toMatchObject({ previousAsOf: between });
+    expect(verifiedProof(await verifyExample({ proofs: [checkpoints[3].proof] }, second))).toMatchObject({ previousAsOf: AS_OF[2] });
+    expectOnly(await verifyExample({ proofs: [hidden.proof] }, second), 'H7', { proofs: [hidden.proof] });
+  });
+});
+
 describe('attack: a stolen key is used on the log', () => {
   // The thief holds the authority's key for a moment. The authority's next checkpoints must count.
   const thiefAt = '2026-10-21T00:00:00Z';

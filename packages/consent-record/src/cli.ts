@@ -16,7 +16,9 @@
  *   --log       what a log you trust holds: a JSON array of `{"logged_at", "entry"}` in the order
  *               in which the log added them, `entry` being the entry's text; without it, or
  *               without --key-sets, no history proof is verified. For a record that was handed
- *               over, one file holds the entries of every authority.
+ *               over, one file holds the entries of every authority. When an authority uses
+ *               several logs, run the command once for each log of the proof's checkpoint
+ *               (spec/history.md, "Several logs").
  *
  * Exit status: 0 when no problem is found, 1 when one is, 2 on a usage or read error. What could
  * not be checked is listed as `not checked` and does not change the status.

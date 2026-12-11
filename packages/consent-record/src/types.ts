@@ -265,8 +265,11 @@ export interface HistoryResolvers extends Resolvers {
    * entries decide whether a later one counts (spec/history.md, "The log"). The one exception
    * is a consumer past its cut-off for a signature algorithm, which leaves out the entries
    * signed with it that the log added after the cut-off. Checking that the log itself is honest
-   * is the resolver's work. Called once per authority, on the same terms as the other
-   * resolvers (no time limit here, and a call that throws leaves the proof unchecked).
+   * is the resolver's work. When the authority uses several logs, call `verifyHistory` once for
+   * each log of the proof's checkpoint and put the results together as spec/history.md says
+   * ("Several logs"): what counts in one log may not count in another. Never put the entries of
+   * two logs in one list. Called once per authority, on the same terms as the other resolvers
+   * (no time limit here, and a call that throws leaves the proof unchecked).
    */
   readonly checkpoints?: (authorityId: string) => Promise<readonly LogEntry[] | undefined>;
   /**
