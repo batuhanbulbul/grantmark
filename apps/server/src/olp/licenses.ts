@@ -213,10 +213,26 @@ export class LicenseStore {
     this.db.prepare('UPDATE licenses SET receipt_jws = ? WHERE id = ? AND receipt_jws IS NULL').run(receiptJws, licenseId);
   }
 
-  addAsset(licenseId: string, asset: { sha256: string; mime: string; mode: 'embedded' | 'sidecar' }): void {
+  /** `manifestSha256` names the manifest of a sidecar asset, which `sha256` does not cover. */
+  addAsset(
+    licenseId: string,
+    asset: { sha256: string; mime: string; mode: 'embedded' | 'sidecar'; manifestSha256?: string | undefined },
+  ): void {
     this.db
-      .prepare('INSERT INTO assets (license_id, sha256, mime, mode, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(licenseId, asset.sha256, asset.mime, asset.mode, this.now().toISOString());
+      .prepare('INSERT INTO assets (license_id, sha256, mime, mode, manifest_sha256, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(licenseId, asset.sha256, asset.mime, asset.mode, asset.manifestSha256 ?? null, this.now().toISOString());
+  }
+
+  /**
+   * Whether the manifest read with an asset is one signed here under the license: the embedded
+   * one of an asset stamped that way, whose hash covers it, or the sidecar with this hash.
+   */
+  hasManifest(licenseId: string, sha256: string, sidecarSha256: string | undefined): boolean {
+    const found =
+      sidecarSha256 === undefined
+        ? this.db.prepare("SELECT 1 FROM assets WHERE license_id = ? AND sha256 = ? AND mode = 'embedded' LIMIT 1").get(licenseId, sha256)
+        : this.db.prepare('SELECT 1 FROM assets WHERE license_id = ? AND sha256 = ? AND manifest_sha256 = ? LIMIT 1').get(licenseId, sha256, sidecarSha256);
+    return found !== undefined;
   }
 
   assets(licenseId: string): StampedAsset[] {

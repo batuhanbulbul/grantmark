@@ -163,6 +163,7 @@ export function openApiDocument(config: Config) {
         },
         responses: {
           200: { description: 'The stamped image, or application/c2pa in sidecar mode; X-Grantmark-Asset-Sha256 header' },
+          400: error('No image, one that cannot be read, or sidecar mode for an image that already carries a C2PA manifest'),
           401: error('invalid_token'),
           403: error('Another license, or the declaration no longer permits new uses'),
           413: error('Image larger than 10 MB'),

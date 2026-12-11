@@ -80,13 +80,21 @@ export interface StampResult {
   readonly manifest: Uint8Array;
 }
 
-export class Stamper {
-  private readonly signing: SigningMaterial;
+/** The image cannot be stamped as asked; the message says why, for whoever sent it. */
+export class StampError extends Error {}
 
+/** How c2pa-node 0.9.10 begins its errors about an image it cannot read. */
+const UNREADABLE = /^(asset could not be parsed|failed to fill whole buffer|embedding error)/;
+
+export class Stamper {
+  private readonly signer: LocalSigner;
+
+  /** Throws when the private key is not one for ES256. */
   constructor(signing: SigningMaterial) {
-    this.signing = signing;
+    this.signer = LocalSigner.newSigner(Buffer.from(signing.certificateChain), Buffer.from(signing.privateKey), 'es256');
   }
 
+  /** Throws a `StampError` when the image is at fault. */
   async stamp(input: StampInput): Promise<StampResult> {
     const mode = input.mode ?? 'embedded';
     const assertions: { label: string; data: unknown; kind: 'Json'; created: true }[] = [
@@ -109,10 +117,20 @@ export class Stamper {
     builder.setIntent({ create: TRAINED_ALGORITHMIC_MEDIA } as Parameters<Builder['setIntent']>[0]);
     if (mode === 'sidecar') builder.setNoEmbed(true);
 
-    const signer = LocalSigner.newSigner(Buffer.from(this.signing.certificateChain), Buffer.from(this.signing.privateKey), 'es256');
     const output: { buffer: Buffer | null } = { buffer: null };
-    const manifest = builder.sign(signer, { buffer: Buffer.from(input.image), mimeType: input.mimeType }, output);
-    const image = mode === 'sidecar' || output.buffer === null ? input.image : new Uint8Array(output.buffer);
+    let manifest: Buffer;
+    try {
+      manifest = builder.sign(this.signer, { buffer: Buffer.from(input.image), mimeType: input.mimeType }, output);
+    } catch (error) {
+      if (error instanceof Error && UNREADABLE.test(error.message)) throw new StampError(`it does not read as ${input.mimeType}`, { cause: error });
+      throw error;
+    }
+    const image = output.buffer === null ? input.image : new Uint8Array(output.buffer);
+    // Before it signs, also for a sidecar, c2pa takes a manifest out of a PNG or JPEG and drops
+    // octets after the end of a WebP. The sidecar is then for other octets than the image sent.
+    if (mode === 'sidecar' && !Buffer.from(input.image).equals(image)) {
+      throw new StampError('a sidecar would not cover it as it is, for example because it already carries a C2PA manifest; stamp it in embedded mode');
+    }
     return { mode, image, manifest: new Uint8Array(manifest) };
   }
 }
@@ -132,10 +150,27 @@ export interface StampReading {
   readonly signer?: { readonly issuer?: string | undefined; readonly commonName?: string | undefined; readonly time?: string | undefined } | undefined;
 }
 
+/** The parts of c2pa's report that this reader uses. Whoever signed chose the data of the assertions. */
 interface ManifestJson {
   title?: string;
-  assertions?: { label: string; data?: any }[];
+  assertions?: { label: string; data?: unknown }[];
   signature_info?: { issuer?: string; common_name?: string; time?: string };
+}
+
+const member = (value: unknown, name: string): unknown =>
+  typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[name] : undefined;
+const textOf = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
+const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? (value as unknown[]) : []);
+
+/** The consent references whose members are text; another entry is no reference and is left out. */
+function consentReferences(data: unknown): ConsentReference[] {
+  return listOf(member(data, 'consent_references')).flatMap((entry) => {
+    const uri = textOf(member(entry, 'uri'));
+    const type = textOf(member(entry, 'reference_type'));
+    const domain = textOf(member(entry, 'consent_domain'));
+    if (uri === undefined || type === undefined || domain === undefined) return [];
+    return [{ uri, reference_type: type as ConsentReference['reference_type'], consent_domain: domain as ConsentReference['consent_domain'] }];
+  });
 }
 
 /** Reads and validates a C2PA manifest, embedded or from sidecar bytes. */
@@ -179,7 +214,7 @@ export async function readStamp(input: {
   if (manifest === undefined) return notFound;
 
   const assertion = (label: string) => manifest.assertions?.find((a) => a.label === label)?.data;
-  const actions = (assertion('c2pa.actions.v2') ?? assertion('c2pa.actions')) as { actions?: { digitalSourceType?: string }[] } | undefined;
+  const actions = listOf(member(assertion('c2pa.actions.v2') ?? assertion('c2pa.actions'), 'actions'));
   const signature = manifest.signature_info;
   return {
     found: true,
@@ -187,9 +222,9 @@ export async function readStamp(input: {
     validationState: store.validation_state,
     trusted: store.validation_state === 'Trusted',
     failures: store.validation_results?.activeManifest?.failure?.map((f) => f.code) ?? [],
-    consent: (assertion(CONSENT_LABEL) as { consent_references?: ConsentReference[] } | undefined)?.consent_references ?? [],
-    receipt: (assertion(RECEIPT_LABEL) as { receipt?: string } | undefined)?.receipt,
-    digitalSourceType: actions?.actions?.find((a) => a.digitalSourceType !== undefined)?.digitalSourceType,
+    consent: consentReferences(assertion(CONSENT_LABEL)),
+    receipt: textOf(member(assertion(RECEIPT_LABEL), 'receipt')),
+    digitalSourceType: actions.map((action) => textOf(member(action, 'digitalSourceType'))).find((type) => type !== undefined),
     title: manifest.title,
     signer: signature && { issuer: signature.issuer, commonName: signature.common_name, time: signature.time },
   };

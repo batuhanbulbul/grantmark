@@ -11,7 +11,7 @@ import { readStamp, type StampMimeType, type StampReading } from '@grantmark/sta
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Config } from '../config';
-import { apiError } from '../http';
+import { apiError, formBody } from '../http';
 import type { KeyStore } from '../olp/keys';
 import type { License } from '../olp/licenses';
 import { explorerUrl, licenseRecord, type LicenseRecord, type RecordServices } from './record';
@@ -111,9 +111,29 @@ export function verifyRoutes(services: VerifyServices, config: Config, now: () =
     return { status: 'licensed', summary: `Licensed under ${record.license_id} for ${record.grant.usage.join(', ')} (${record.grant.subject_scope.join(', ')}).` };
   }
 
-  function warnings(manifest: StampReading | undefined, receipt: ReceiptCheck, payment: PaymentCheck): string[] {
+  /**
+   * The payment of the license the manifest names, by the receipt in the manifest when it is the license's own, and
+   * else by the one this server issued: a manifest that leaves the receipt out, or carries
+   * another one, says nothing about whether the license was paid for.
+   */
+  async function checkLicensePayment(receipt: ReceiptCheck, license: License | undefined): Promise<PaymentCheck> {
+    if (license === undefined) return { on_chain: 'none' };
+    if (receipt.matches_license) return checkPayment(receipt.claims);
+    return checkPayment((await checkReceipt(license.receiptJws, license)).claims);
+  }
+
+  function warnings(
+    /** `unrecorded`: the image was stamped here, but the manifest read with it was not signed here. */
+    manifest: (StampReading & { readonly unrecorded: boolean }) | undefined,
+    receipt: ReceiptCheck,
+    payment: PaymentCheck,
+  ): string[] {
     const list: string[] = [];
-    if (manifest?.found === true && !manifest.trusted) list.push('The manifest signer is not in the trusted test PKI.');
+    if (manifest?.found === true && !manifest.trusted && manifest.validationState !== 'Invalid') list.push('The manifest signer is not in the trusted test PKI.');
+    if (manifest?.unrecorded === true) {
+      list.push('This server has no record of signing this manifest: the verdict is about the image, and what else the manifest says is not confirmed.');
+      if (!receipt.present) list.push('The manifest carries no receipt, which this server puts in every manifest it signs.');
+    }
     if (receipt.present && !receipt.valid) list.push('The embedded receipt does not verify with this server’s keys.');
     if (receipt.valid && !receipt.matches_license) list.push('The receipt is for a different license.');
     if (payment.on_chain === 'not_found') list.push('The payment transaction could not be found on devnet.');
@@ -123,7 +143,8 @@ export function verifyRoutes(services: VerifyServices, config: Config, now: () =
   }
 
   app.post('/v1/verify', bodyLimit({ maxSize: MAX_IMAGE_BYTES + 1024 * 1024, onError: (c) => apiError(c, 413, 'invalid_request', 'images up to 10 MB can be verified') }), async (c) => {
-    const body = await c.req.parseBody();
+    const body = await formBody(c);
+    if (body === undefined) return apiError(c, 400, 'invalid_request', 'the body does not read as multipart/form-data');
     const file = body.image;
     if (!(file instanceof File)) return apiError(c, 400, 'invalid_request', 'send the image as multipart field "image"');
     const mimeType = file.type as StampMimeType;
@@ -138,7 +159,11 @@ export function verifyRoutes(services: VerifyServices, config: Config, now: () =
     const license = reference === undefined ? undefined : licenses.license(reference.uri.slice(licensePrefix.length));
     const record = license === undefined ? null : licenseRecord(services, config, now(), license);
     const receipt = await checkReceipt(manifest.receipt, license);
-    const payment = await checkPayment(receipt.valid ? receipt.claims : undefined);
+    const payment = await checkLicensePayment(receipt, license);
+    // The hash of an image stamped with a sidecar does not cover the manifest: anyone can pair
+    // the image with a manifest of their own.
+    const sidecarSha256 = manifestFile && createHash('sha256').update(manifestFile).digest('hex');
+    const unrecorded = license !== undefined && registeredUnder.includes(license.id) && !licenses.hasManifest(license.id, sha256, sidecarSha256);
 
     let verdict: { status: VerdictStatus; summary: string };
     if (!manifest.found) verdict = { status: 'no_credentials', summary: 'No Content Credentials were found in this image.' };
@@ -153,7 +178,7 @@ export function verifyRoutes(services: VerifyServices, config: Config, now: () =
     } else verdict = verdictFor(record);
 
     return c.json({
-      verdict: { ...verdict, warnings: warnings(manifest, receipt, payment) },
+      verdict: { ...verdict, warnings: warnings({ ...manifest, unrecorded }, receipt, payment) },
       asset: { sha256, mime: mimeType, registered: registeredUnder.length > 0, licenses: registeredUnder },
       manifest: {
         found: manifest.found,
@@ -181,7 +206,7 @@ export function verifyRoutes(services: VerifyServices, config: Config, now: () =
     if (license === undefined) return apiError(c, 404, 'not_found', 'no such license');
     const record = licenseRecord(services, config, now(), license);
     const receipt = await checkReceipt(license.receiptJws, license);
-    const payment = await checkPayment(receipt.valid ? receipt.claims : undefined);
+    const payment = await checkPayment(receipt.claims);
     return c.json({
       verdict: { ...verdictFor(record), warnings: warnings(undefined, receipt, payment) },
       license: record,

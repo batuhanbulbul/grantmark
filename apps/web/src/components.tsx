@@ -84,7 +84,13 @@ export function Mono({ children }: { children: ReactNode }) {
   return <code className="mono">{children}</code>;
 }
 
+/**
+ * A link that opens in a new tab. Some addresses come from an uploaded manifest, so only http(s)
+ * and this site's own paths become links; another scheme, such as `javascript:`, stays text. A
+ * slash before another one or a space is no path: browsers drop tabs, so `/<tab>/host` is a host.
+ */
 export function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
+  if (!/^(https?:\/\/|\/(?![/\\\s]))/i.test(href)) return <>{children}</>;
   return (
     <a href={href} target="_blank" rel="noreferrer noopener">
       {children}

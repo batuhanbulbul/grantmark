@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import type { Hono } from 'hono';
+import { apiError } from './http';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -28,7 +29,12 @@ export function serveWeb(app: Hono, distFolder: string): void {
   };
 
   app.get('*', (c, next) => {
-    const path = decodeURIComponent(c.req.path);
+    let path: string;
+    try {
+      path = decodeURIComponent(c.req.path);
+    } catch {
+      return apiError(c, 400, 'invalid_request', 'the path is not valid percent-encoding');
+    }
     if (API_PREFIXES.some((prefix) => path.startsWith(prefix))) return next();
     const found = path === '/' ? join(root, 'index.html') : file(path);
     if (found === undefined) return next();

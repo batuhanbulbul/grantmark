@@ -5,11 +5,11 @@
 
 import { createHash } from 'node:crypto';
 import { CANONICAL_ID_BASE } from '@grantmark/hcs';
-import type { StampMimeType, Stamper } from '@grantmark/stamp';
+import { StampError, type StampMimeType, type Stamper, type StampResult } from '@grantmark/stamp';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Config } from '../config';
-import { apiError } from '../http';
+import { apiError, formBody } from '../http';
 import type { KeyStore } from '../olp/keys';
 import type { License } from '../olp/licenses';
 import { minuteBudget, tooManyRequests } from '../protection';
@@ -23,6 +23,8 @@ export const MAX_IMAGE_BYTES = 10 * MEGABYTE;
  * signature plus 2.5 ms per MB, so a signature costs as much as 0.64 MB more of image.
  */
 export const STAMP_FIXED_BYTES = 640 * 1024;
+
+const sha256Hex = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
 interface LicenseServices extends RecordServices {
   readonly keys: KeyStore;
@@ -83,7 +85,8 @@ export function licenseRoutes(services: LicenseServices, config: Config, now: ()
         return apiError(c, 403, 'invalid_license', refusal.description, refusal.reasonCode === undefined ? {} : { reason_code: refusal.reasonCode });
       }
 
-      const body = await c.req.parseBody();
+      const body = await formBody(c);
+      if (body === undefined) return apiError(c, 400, 'invalid_request', 'the body does not read as multipart/form-data');
       const file = body.image;
       if (!(file instanceof File)) return apiError(c, 400, 'invalid_request', 'send the image as multipart field "image"');
       const mimeType = file.type as StampMimeType;
@@ -96,18 +99,29 @@ export function licenseRoutes(services: LicenseServices, config: Config, now: ()
       }
       const mode = body.mode === 'sidecar' ? 'sidecar' : 'embedded';
       const image = new Uint8Array(await file.arrayBuffer());
-      const result = await stamper.stamp({
-        image,
-        mimeType,
-        licenseUrl: `${base}/v1/licenses/${license.id}`,
-        declarationUri: CANONICAL_ID_BASE + license.hcrn,
-        receipt: license.receiptJws,
-        title: file.name || 'image',
-        mode,
-      });
+      let result: StampResult;
+      try {
+        result = await stamper.stamp({
+          image,
+          mimeType,
+          licenseUrl: `${base}/v1/licenses/${license.id}`,
+          declarationUri: CANONICAL_ID_BASE + license.hcrn,
+          receipt: license.receiptJws,
+          title: file.name || 'image',
+          mode,
+        });
+      } catch (error) {
+        if (!(error instanceof StampError)) throw error;
+        return apiError(c, 400, 'invalid_request', `the image cannot be stamped: ${error.message}`);
+      }
 
-      const sha256 = createHash('sha256').update(result.image).digest('hex');
-      licenses.addAsset(license.id, { sha256, mime: mimeType, mode });
+      const sha256 = sha256Hex(result.image);
+      licenses.addAsset(license.id, {
+        sha256,
+        mime: mimeType,
+        mode,
+        manifestSha256: mode === 'sidecar' ? sha256Hex(result.manifest) : undefined,
+      });
       const headers = { 'x-grantmark-asset-sha256': sha256, 'cache-control': 'no-store' };
       return mode === 'sidecar'
         ? c.body(new Uint8Array(result.manifest), 200, { ...headers, 'content-type': 'application/c2pa' })

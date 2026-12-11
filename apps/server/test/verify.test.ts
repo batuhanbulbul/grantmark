@@ -5,12 +5,12 @@ import { parsedTransactionFor } from '@grantmark/payments/testing';
 import { Stamper, loadTestPki, placeholderPng } from '@grantmark/stamp';
 import { decodeProtectedHeader } from 'jose';
 import { crc32 } from 'node:zlib';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, createServices, type Services } from '../src/app';
 import { loadConfig } from '../src/config';
 import { openDatabase } from '../src/db';
 import { STAMP_FIXED_BYTES } from '../src/licenses/routes';
-import { minuteBudget } from '../src/protection';
+import { MAX_WINDOWS, clientNetwork, minuteBudget } from '../src/protection';
 import { seedPersonas } from '../src/seed';
 
 const BASE = 'https://grantmark.test';
@@ -106,9 +106,16 @@ async function stamped(license: { id: string; token: string }, mode?: 'sidecar')
   return { original: image, output: new Uint8Array(await response.arrayBuffer()) };
 }
 
-function verify(image: Uint8Array, manifest?: Uint8Array) {
+function postStamp(license: { id: string; token: string }, image: Uint8Array, type: string, mode?: 'sidecar') {
   const form = new FormData();
-  form.set('image', new File([image], 'check.png', { type: 'image/png' }));
+  form.set('image', new File([image], 'image', { type }));
+  if (mode) form.set('mode', mode);
+  return app.request(`/v1/licenses/${license.id}/stamp`, { method: 'POST', headers: { authorization: `License ${license.token}` }, body: form });
+}
+
+function verify(image: Uint8Array, manifest?: Uint8Array, type = 'image/png') {
+  const form = new FormData();
+  form.set('image', new File([image], 'check', { type }));
   if (manifest) form.set('manifest', new File([manifest], 'check.c2pa', { type: 'application/c2pa' }));
   return app.request('/v1/verify', { method: 'POST', body: form });
 }
@@ -182,11 +189,85 @@ describe('POST /v1/verify', () => {
     expect(result.manifest.embedded).toBe(false);
   });
 
+  it('says so when a sidecar is not the one this server signed for the image', async () => {
+    // The register holds the unchanged image, so anyone can pair it with a manifest of their own.
+    const license = await paidLicense();
+    const { original, output } = await stamped(license, 'sidecar');
+    expect((await json(await verify(original, output))).verdict).toMatchObject({ status: 'licensed', warnings: [] });
+
+    const { receipt } = await json(await app.request(`/v1/licenses/${license.id}/receipt`));
+    const own = { image: original, mimeType: 'image/png', licenseUrl: `${BASE}/v1/licenses/${license.id}`, title: 'made up', mode: 'sidecar' } as const;
+    const bare = await json(await verify(original, (await new Stamper(PKI).stamp(own)).manifest));
+    expect(bare.verdict.status).toBe('licensed');
+    expect(bare.verdict.warnings).toEqual([expect.stringMatching(/no record of signing this manifest/), expect.stringMatching(/carries no receipt/)]);
+    // The license was paid for, whatever a manifest leaves out.
+    expect(bare).toMatchObject({ receipt: { present: false }, payment: { on_chain: 'verified', transaction_signature: SIGNATURE } });
+
+    // A copy of the public receipt makes it no more genuine.
+    const copied = await json(await verify(original, (await new Stamper(PKI).stamp({ ...own, receipt: String(receipt) })).manifest));
+    expect(copied.receipt).toMatchObject({ valid: true, matches_license: true });
+    expect(copied.verdict.warnings).toEqual([expect.stringMatching(/no record of signing this manifest/)]);
+  });
+
+  it('says so when an image stamped with a sidecar came with a manifest of its own', async () => {
+    const license = await freeLicense();
+    const webp = new Uint8Array(Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvB8ABAAdQlOIVuf+BiOh/AAA=', 'base64'));
+    const foreign = await new Stamper(PKI).stamp({ image: webp, mimeType: 'image/webp', licenseUrl: `${BASE}/v1/licenses/${license.id}` });
+    const response = await postStamp(license, foreign.image, 'image/webp', 'sidecar');
+    expect(response.status).toBe(200);
+    const own = await json(await verify(foreign.image, undefined, 'image/webp'));
+    expect(own.manifest.embedded).toBe(true);
+    expect(own.verdict.warnings.join(' ')).toMatch(/no record of signing this manifest/);
+    const ours = await json(await verify(foreign.image, new Uint8Array(await response.arrayBuffer()), 'image/webp'));
+    expect(ours.verdict).toMatchObject({ status: 'licensed', warnings: [] });
+  });
+
+  it('refuses a sidecar that would not cover the image, and registers nothing', async () => {
+    const license = await freeLicense();
+    const foreign = await new Stamper(PKI).stamp({ image: placeholderPng(32, 32, 12), mimeType: 'image/png', licenseUrl: `${BASE}/v1/licenses/${license.id}` });
+    const response = await postStamp(license, foreign.image, 'image/png', 'sidecar');
+    expect(response.status).toBe(400);
+    expect((await json(response)).error_description).toMatch(/already carries a C2PA manifest/);
+    expect(services.licenses.assets(license.id)).toEqual([]);
+  });
+
+  it('checks no payment for a manifest that names no license of this server', async () => {
+    const paid = await paidLicense();
+    const { receipt } = await json(await app.request(`/v1/licenses/${paid.id}/receipt`));
+    for (const [licenseUrl, status] of [
+      ['https://other-authority.example/licenses/1', 'unknown_authority'],
+      [`${BASE}/v1/licenses/lic_NONE`, 'unknown_license'],
+    ]) {
+      const image = await new Stamper(PKI).stamp({ image: placeholderPng(32, 32, 14), mimeType: 'image/png', licenseUrl: licenseUrl!, receipt: String(receipt) });
+      const result = await json(await verify(image.image));
+      expect(result.verdict.status).toBe(status);
+      expect(result.payment).toEqual({ on_chain: 'none' });
+      expect(result.verdict.warnings.join(' ')).toMatch(/different license/);
+    }
+  });
+
+  it('checks the payment of the license, not that of another receipt in the manifest', async () => {
+    const paid = await paidLicense();
+    const free = await freeLicense();
+    const { receipt } = await json(await app.request(`/v1/licenses/${paid.id}/receipt`));
+    const image = await new Stamper(PKI).stamp({
+      image: placeholderPng(32, 32, 13),
+      mimeType: 'image/png',
+      licenseUrl: `${BASE}/v1/licenses/${free.id}`,
+      receipt: String(receipt),
+    });
+    const result = await json(await verify(image.image));
+    expect(result).toMatchObject({ receipt: { valid: true, matches_license: false }, payment: { on_chain: 'none' } });
+    expect(result.verdict.warnings.join(' ')).toMatch(/different license/);
+  });
+
   it('reports a change after stamping', async () => {
     const { output } = await stamped(await freeLicense());
     const result = await json(await verify(tamper(output)));
     expect(result.verdict.status).toBe('tampered');
     expect(result.asset.registered).toBe(false);
+    // The signer is the trusted one: what is wrong is the image.
+    expect(result.verdict.warnings.join(' ')).not.toMatch(/signer/);
   });
 
   it('reports an image without Content Credentials', async () => {
@@ -344,6 +425,44 @@ describe('POST /v1/verify with ML-DSA-65 receipts', () => {
   });
 });
 
+describe('a body that is no form', () => {
+  it.each(['/v1/verify', '/v1/licenses/ID/stamp'])('is answered 400 by POST %s', async (path) => {
+    const license = await freeLicense();
+    const response = await app.request(path.replace('ID', license.id), {
+      method: 'POST',
+      headers: { authorization: `License ${license.token}`, 'content-type': 'multipart/form-data; boundary=x' },
+      body: 'no form at all',
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: 'invalid_request' });
+  });
+});
+
+describe('stamping a file that is no image', () => {
+  it('answers 400, registers nothing and still stamps the next image', async () => {
+    const license = await freeLicense();
+    const response = await postStamp(license, new Uint8Array(64), 'image/png');
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: 'invalid_request', error_description: 'the image cannot be stamped: it does not read as image/png' });
+    expect(services.licenses.assets(license.id)).toEqual([]);
+    const { output } = await stamped(license);
+    expect((await json(await verify(output))).verdict.status).toBe('licensed');
+  });
+
+  it('answers 500, and logs why, when the fault is not the image', async () => {
+    const license = await freeLicense();
+    const failure = new Error('the signing key is gone');
+    const stamp = vi.spyOn(Stamper.prototype, 'stamp').mockRejectedValue(failure);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const response = await postStamp(license, placeholderPng(32, 32, 1), 'image/png');
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toContain('signing key');
+    expect(log).toHaveBeenCalledWith(failure);
+    stamp.mockRestore();
+    log.mockRestore();
+  });
+});
+
 describe('stamping limits', () => {
   const limitedConfig = loadConfig({
     PUBLIC_BASE_URL: BASE,
@@ -418,6 +537,54 @@ describe('stamping limits', () => {
     // The refused 8 left room for a smaller request.
     expect(budget.hit('server', 2)).toBeUndefined();
     expect(budget.hit('server', 1)).toBeGreaterThan(0);
+  });
+});
+
+describe('minuteBudget with many keys', () => {
+  it('forgets the oldest windows past its bound, and no others', () => {
+    const budget = minuteBudget(1, () => clock);
+    budget.hit('first');
+    budget.hit('second');
+    for (let i = 0; i < MAX_WINDOWS - 2; i++) budget.hit(`key-${i}`);
+    expect(budget.hit('first')).toBeGreaterThan(0);
+    budget.hit('one more'); // takes the place of `first`
+    expect(budget.hit('second')).toBeGreaterThan(0);
+    expect(budget.hit('first')).toBeUndefined();
+  });
+
+  it('starts a new window for a key after a minute, in the order the windows started', () => {
+    const budget = minuteBudget(1, () => clock);
+    budget.hit('a');
+    clock = new Date(clock.getTime() + 30_000);
+    budget.hit('b');
+    clock = new Date(clock.getTime() + 30_000);
+    expect(budget.hit('a')).toBeUndefined(); // now younger than b
+    expect(budget.hit('b')).toBe(30);
+    clock = new Date(clock.getTime() + 30_000);
+    expect(budget.hit('b')).toBeUndefined();
+    expect(budget.hit('a')).toBe(30);
+  });
+});
+
+describe('clientNetwork', () => {
+  it.each([
+    ['203.0.113.9', '203.0.113.9'],
+    ['::ffff:203.0.113.9', '203.0.113.9'],
+    ['::ffff:cb00:7109', '203.0.113.9'],
+    ['2001:db8:1:2:3:4:5:6', '2001:db8:1:2::/64'],
+    ['2001:DB8:1:2::6', '2001:db8:1:2::/64'],
+    ['2001:db8::1', '2001:db8:0:0::/64'],
+    ['2001:db8:1:2:3:4:192.0.2.1', '2001:db8:1:2::/64'],
+    ['fe80::1%eth0', 'fe80:0:0:0::/64'],
+    ['::1', '0:0:0:0::/64'],
+    ['1::', '1:0:0:0::/64'],
+    ['203.0.113.9:51234', '203.0.113.9'],
+    ['[2001:db8:1:2::6]:51234', '2001:db8:1:2::/64'],
+    ['[2001:db8:1:2::6]', '2001:db8:1:2::/64'],
+    ['[::ffff:203.0.113.9]:80', '203.0.113.9'],
+    ['unknown', 'unknown'],
+  ])('counts %s as %s', (address, network) => {
+    expect(clientNetwork(address)).toBe(network);
   });
 });
 

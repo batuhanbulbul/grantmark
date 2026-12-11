@@ -1,9 +1,10 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { crc32 } from 'node:zlib';
 import { Builder, Context, LocalSigner, Reader } from '@contentauth/c2pa-node';
 import { describe, expect, it } from 'vitest';
-import { consentAssertion, loadTestPki, readStamp, Stamper, TRAINED_ALGORITHMIC_MEDIA } from '../src/index';
+import { consentAssertion, loadTestPki, readStamp, StampError, Stamper, TRAINED_ALGORITHMIC_MEDIA } from '../src/index';
 import { placeholderPng } from '../src/placeholder';
 
 const pki = loadTestPki();
@@ -100,6 +101,103 @@ describe('Stamper: sidecar manifest', () => {
     expect(result.image).toEqual(PNG);
     const reading = await readStamp({ image: PNG, mimeType: 'image/png', manifest: result.manifest, trustAnchors: pki.trustAnchors });
     expect(reading).toMatchObject({ found: true, embedded: false, validationState: 'Trusted', receipt: 'header.payload.signature' });
+  });
+});
+
+/** An 8 x 8 lossless WebP. */
+const WEBP = new Uint8Array(Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvB8ABAAdQlOIVuf+BiOh/AAA=', 'base64'));
+
+describe('Stamper: an image that already carries a manifest', () => {
+  it('gets a new one in embedded mode', async () => {
+    const first = await stamper.stamp(stampInput);
+    const again = await stamper.stamp({ ...stampInput, image: first.image, licenseUrl: `${LICENSE_URL}2` });
+    const reading = await readStamp({ image: again.image, mimeType: 'image/png', trustAnchors: pki.trustAnchors });
+    expect(reading).toMatchObject({ validationState: 'Trusted', consent: [{ uri: `${LICENSE_URL}2` }, {}] });
+  });
+
+  it('is refused for a sidecar that would not cover it', async () => {
+    const { image } = await stamper.stamp(stampInput);
+    const refused = stamper.stamp({ ...stampInput, image, mode: 'sidecar' });
+    await expect(refused).rejects.toBeInstanceOf(StampError);
+    await expect(refused).rejects.toThrow(/embedded mode/);
+  });
+
+  it('gets a sidecar that covers it when it is a WebP, which c2pa leaves as it is', async () => {
+    const webp = { ...stampInput, mimeType: 'image/webp' as const };
+    const { image } = await stamper.stamp({ ...webp, image: WEBP });
+    const { manifest, image: unchanged } = await stamper.stamp({ ...webp, image, licenseUrl: `${LICENSE_URL}2`, mode: 'sidecar' });
+    expect(unchanged).toEqual(image);
+    const reading = await readStamp({ image, mimeType: 'image/webp', manifest, trustAnchors: pki.trustAnchors });
+    expect(reading).toMatchObject({ validationState: 'Trusted', consent: [{ uri: `${LICENSE_URL}2` }, {}] });
+  });
+
+  it('is refused for a sidecar when c2pa would drop octets after its end', async () => {
+    const image = Buffer.concat([WEBP, Buffer.from('after the end')]);
+    await expect(stamper.stamp({ ...stampInput, mimeType: 'image/webp', image, mode: 'sidecar' })).rejects.toBeInstanceOf(StampError);
+  });
+});
+
+describe('Stamper: whose fault an error is', () => {
+  it.each(['embedded', 'sidecar'] as const)('blames an image it cannot read (%s)', async (mode) => {
+    const images: [Uint8Array, 'image/png' | 'image/jpeg' | 'image/webp'][] = [
+      [new Uint8Array(0), 'image/png'],
+      [new Uint8Array(64), 'image/png'],
+      [PNG.subarray(0, 60), 'image/png'],
+      [PNG, 'image/jpeg'],
+      [PNG, 'image/webp'],
+      [WEBP.subarray(0, 16), 'image/webp'],
+    ];
+    for (const [image, mimeType] of images) {
+      await expect(stamper.stamp({ ...stampInput, image, mimeType, mode }), `${image.length} octets as ${mimeType}`).rejects.toThrow(
+        new StampError(`it does not read as ${mimeType}`),
+      );
+    }
+  });
+
+  it('refuses at once a key that is not one for ES256', () => {
+    expect(() => new Stamper({ ...pki, privateKey: Buffer.from('no key') })).toThrow(/private key/);
+  });
+
+  it('does not blame the image for a key that is not the one of the certificate', async () => {
+    const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const other = new Stamper({ ...pki, privateKey: Buffer.from(privateKey.export({ type: 'pkcs8', format: 'pem' })) });
+    const error = await other.stamp(stampInput).catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(StampError);
+  });
+});
+
+describe('readStamp on a manifest whose assertions have other shapes', () => {
+  /** A manifest signed with the public test key, saying whatever its maker likes. */
+  async function signed(assertions: { label: string; data: unknown }[]): Promise<Uint8Array> {
+    const context = new Context({ builder: { generateC2paArchive: true, thumbnail: { enabled: false } } });
+    const definition = { claim_generator_info: [{ name: 'Other', version: '1' }], assertions: assertions.map((a) => ({ ...a, kind: 'Json', created: true })) };
+    const builder = await Builder.withJsonAsync(definition as Parameters<typeof Builder.withJsonAsync>[0], context);
+    builder.setIntent({ create: TRAINED_ALGORITHMIC_MEDIA } as Parameters<Builder['setIntent']>[0]);
+    const signer = LocalSigner.newSigner(Buffer.from(pki.certificateChain), Buffer.from(pki.privateKey), 'es256');
+    const output: { buffer: Buffer | null } = { buffer: null };
+    builder.sign(signer, { buffer: Buffer.from(PNG), mimeType: 'image/png' }, output);
+    return new Uint8Array(output.buffer!);
+  }
+  const good = { uri: LICENSE_URL, reference_type: 'consent_authority', consent_domain: 'identity' };
+
+  it('keeps the references that are text and leaves out every other entry', async () => {
+    const entries = [{ ...good, uri: 12345 }, null, 'text', { uri: LICENSE_URL }, { ...good, consent_domain: {} }, good];
+    const reading = await readStamp({
+      image: await signed([
+        { label: 'cawg.consent', data: { consent_references: entries } },
+        { label: 'grantmark.receipt', data: { receipt: { not: 'text' } } },
+      ]),
+      mimeType: 'image/png',
+      trustAnchors: pki.trustAnchors,
+    });
+    expect(reading).toMatchObject({ found: true, trusted: true, consent: [good] });
+    expect(reading.receipt).toBeUndefined();
+  });
+
+  it.each([[{ consent_references: 'none' }], [{ consent_references: { length: 1 } }], [{}]])('reads no reference from %j', async (data) => {
+    const reading = await readStamp({ image: await signed([{ label: 'cawg.consent', data }]), mimeType: 'image/png', trustAnchors: pki.trustAnchors });
+    expect(reading).toMatchObject({ found: true, consent: [] });
   });
 });
 

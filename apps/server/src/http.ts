@@ -13,3 +13,12 @@ export function apiError(
 ) {
   return c.json({ error, error_description: description, ...extra }, status, headers);
 }
+
+/** The fields of a multipart or form-encoded body, or undefined when it does not read as one. */
+export async function formBody(c: Context): Promise<Awaited<ReturnType<Context['req']['parseBody']>> | undefined> {
+  try {
+    return await c.req.parseBody();
+  } catch {
+    return undefined;
+  }
+}

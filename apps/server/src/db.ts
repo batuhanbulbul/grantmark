@@ -190,6 +190,16 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE payments ADD COLUMN claim_sha256 TEXT;
     `,
   },
+  {
+    id: 7,
+    name: 'sidecar manifests',
+    sql: `
+      -- SHA-256 of the manifest signed for a sidecar asset. The hash of an embedded asset covers
+      -- its manifest; that of a sidecar asset covers the image only. NULL for embedded assets and
+      -- for sidecars stamped before this column.
+      ALTER TABLE assets ADD COLUMN manifest_sha256 TEXT;
+    `,
+  },
 ];
 
 /** Applies pending migrations in order, each in its own transaction. Returns how many ran. */

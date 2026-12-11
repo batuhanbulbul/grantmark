@@ -3,7 +3,7 @@ import { api, type Verification } from '../api';
 import { Alert, Badge, Card, Chip, ExternalLink, Field, Mono, VerdictCard } from '../components';
 import { formatAmount, shortHash, usageLabel } from '../format';
 
-function Details({ result }: { result: Verification }) {
+export function Details({ result }: { result: Verification }) {
   const { manifest, license, receipt, payment, asset } = result;
   return (
     <div className="grid">
@@ -28,8 +28,8 @@ function Details({ result }: { result: Verification }) {
             <>
               <h4>cawg.consent references</h4>
               <ul className="plain">
-                {result.consent_references!.map((r) => (
-                  <li key={r.uri}>
+                {result.consent_references!.map((r, i) => (
+                  <li key={i}>
                     <ExternalLink href={r.uri}>{r.uri}</ExternalLink> <span className="muted small">({r.reference_type}, {r.consent_domain})</span>
                   </li>
                 ))}
@@ -72,7 +72,8 @@ function Details({ result }: { result: Verification }) {
           </Field>
           <Field label="On-chain payment">
             {payment.on_chain === 'verified' && <Badge tone="good">Verified on devnet</Badge>}
-            {payment.on_chain === 'none' && 'No payment (free license)'}
+            {payment.on_chain === 'none' &&
+              (license === null ? 'Not checked' : license.compensation.amount === null ? 'No payment (free license)' : 'No payment on record')}
             {payment.on_chain !== 'verified' && payment.on_chain !== 'none' && <Badge tone="warn">{payment.on_chain.replace('_', ' ')}</Badge>}
             {payment.explorer_url !== undefined && payment.transaction_signature !== undefined && (
               <p className="small">

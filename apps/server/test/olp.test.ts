@@ -284,6 +284,28 @@ describe('POST /olp/token: refusals and payment', () => {
     expect(services.licenses.requestCount()).toBe(0);
   });
 
+  it.each([
+    ['a price', '<payment type="free"><amount currency="USD">5.00</amount></payment>'],
+    ['a clearance process', '<payment type="free"><custom>https://rights.example/clear</custom></payment>'],
+  ])('refuses an offer that says it is free next to %s', async (_, payment) => {
+    const offer = FREE_LICENSE.replace('</permits>', `</permits>${payment}`);
+    clock = new Date('2026-09-25T10:00:00Z');
+    services.registry.publish(testDeclaration(FREE_HCRN, `subject-scope="image likeness" server="${config.licenseServerUrl}"`, offer));
+    clock = new Date('2026-10-01T12:00:00Z');
+    const response = await token({ license: offer, resource: FREE_HCRN });
+    expect(response.status).toBe(403);
+    expect(await json(response)).toMatchObject({ error: 'invalid_license', reason_code: 'unsupported_terms' });
+    expect(services.licenses.requestCount()).toBe(0);
+  });
+
+  it.each(['<payment type="free"/>', '<payment type="free"><amount currency="USD">0.00</amount></payment>'])('licenses a free offer without payment: %s', async (payment) => {
+    const offer = FREE_LICENSE.replace('</permits>', `</permits>${payment}`);
+    clock = new Date('2026-09-25T10:00:00Z');
+    services.registry.publish(testDeclaration(FREE_HCRN, `subject-scope="image likeness" server="${config.licenseServerUrl}"`, offer));
+    clock = new Date('2026-10-01T12:00:00Z');
+    expect((await token({ license: offer, resource: FREE_HCRN })).status).toBe(200);
+  });
+
   it('refuses a license that permits nothing', async () => {
     const response = await token({ license: offerOf('HCRN-0000-0069-G'), resource: 'HCRN-0000-0069-G', place: 'DE' });
     expect(response.status).toBe(403);

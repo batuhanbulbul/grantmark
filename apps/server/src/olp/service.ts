@@ -129,6 +129,8 @@ export function resourceHcrn(resource: string): string | undefined {
   return isValidHcsId(id, 'HCRN') ? id : undefined;
 }
 
+const isZero = (value: string) => /^\+?0*(?:\.0*)?$/.test(value);
+
 /**
  * The price to collect, if any. Offers without money (no `<payment>`, `free`, `attribution`, or
  * a zero amount) need none. Any other amount must be positive USD that devnet USDC can pay
@@ -136,9 +138,16 @@ export function resourceHcrn(resource: string): string | undefined {
  */
 function priceOf(offer: LicenseTerms): { value: string; currency: string } | undefined | Refusal {
   const payment = offer.payment;
-  if (payment === undefined || payment.type === 'free') return undefined;
+  if (payment === undefined) return undefined;
   const amount = payment.amount;
-  if (amount !== undefined && !/^\+?0*(?:\.0*)?$/.test(amount.value)) {
+  if (payment.type === 'free') {
+    // "Free" next to a price or a clearance process: which one the rights holder meant is not
+    // for this server to guess.
+    const plain = payment.custom === undefined && payment.standard === undefined && payment.accepts === undefined;
+    if (plain && (amount === undefined || isZero(amount.value))) return undefined;
+    return refuse(403, 'invalid_license', 'this offer says it is free but also names a price or another way to pay', 'unsupported_terms');
+  }
+  if (amount !== undefined && !isZero(amount.value)) {
     if (amount.currency !== 'USD') {
       return refuse(403, 'invalid_license', 'this license server only settles prices in USD', 'unsupported_terms');
     }
