@@ -360,6 +360,8 @@ export interface SigningCertificateOptions {
   readonly certHash?: Uint8Array;
   /** `issuerSerial`: written by default; `false` leaves it out; parts replace those of the certificate. */
   readonly issuerSerial?: false | { readonly issuer?: Buffer; readonly serial?: Buffer };
+  /** An element after `issuerSerial`. */
+  readonly trailer?: Buffer;
 }
 
 /** Another signature in place of the TSA's own (an unsupported algorithm). */
@@ -406,6 +408,10 @@ export interface Mutations {
   readonly corruptSignature?: boolean;
   /** The serialNumber INTEGER of the SignerInfo's issuerAndSerialNumber, tag included. */
   readonly sidSerial?: Buffer;
+  /** The signer identifier is the subject key identifier [0] of the TSA's key, so the SignerInfo is version 3. */
+  readonly sidKeyIdentifier?: boolean;
+  /** Elements after TSTInfo's optional ones, written as they are. */
+  readonly tstInfoTrailer?: readonly Buffer[];
   /** A second SignerInfo, by this TSA (its certificate is added). */
   readonly secondSigner?: Tsa;
   /** No SignerInfo at all. */
@@ -486,6 +492,7 @@ function tstInfoOf(signatureOctets: Uint8Array, options: TokenOptions): Buffer {
         ? []
         : [contextConstructed(0, contextConstructed(4, options.tsaName))]),
     ...(options.extensions === undefined ? [] : [contextConstructed(1, ...options.extensions)]),
+    ...(m.tstInfoTrailer ?? []),
   );
 }
 
@@ -507,11 +514,12 @@ function signingCertificateV2(tsaCert: Buffer, options: SigningCertificateOption
     ...(hash === 'sha256' ? [] : [algorithmIdentifier(OID[hash])]),
     octetString(options.certHash ?? createHash(hash).update(cert).digest()),
     ...issuerSerial,
+    ...(options.trailer === undefined ? [] : [options.trailer]),
   );
   return attribute(OID.signingCertificateV2, sequence(sequence(essCertIdV2)));
 }
 
-/** One SignerInfo (RFC 5652 5.3), version 1 with issuerAndSerialNumber. */
+/** One SignerInfo (RFC 5652 5.3), version 1 with issuerAndSerialNumber unless `sidKeyIdentifier` is set. */
 function signerInfoOf(signer: Tsa, alg: TokenAlg, tstInfo: Buffer, eContentType: string | Buffer, options: TokenOptions, m: Mutations): Buffer {
   const spec = ALGS[alg];
   const digestHash = m.signature?.digest ?? m.digestAlgorithm ?? spec.hash;
@@ -540,8 +548,8 @@ function signerInfoOf(signer: Tsa, alg: TokenAlg, tstInfo: Buffer, eContentType:
       ? algorithmIdentifier(OID.rsaEncryption, true)
       : algorithmIdentifier(spec.signatureOid, spec.nullParameters));
   return sequence(
-    integer(1n),
-    sequence(parts.issuer, m.sidSerial ?? parts.serial),
+    integer(m.sidKeyIdentifier === true ? 3n : 1n),
+    m.sidKeyIdentifier === true ? tlv(0x80, keyIdentifier(parts.spki)) : sequence(parts.issuer, m.sidSerial ?? parts.serial),
     algorithmIdentifier(OID[digestHash], options.digestNullParameters ?? false),
     ...(m.noSignedAttributes === true ? [] : [contextConstructed(0, written)]),
     signatureAlgorithm,

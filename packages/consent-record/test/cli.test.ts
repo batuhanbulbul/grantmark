@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { toPublicView } from '../src/index';
 import { REPO_ROOT, exampleKey, findCase, findValidVector, isUtf8, readExample, readKeySets } from './helpers';
 import { readHistoryIndex, type HistoryCase, type HistoryProof } from './history-helpers';
 import { fixtureText, makeToken, privateKey, stampRecord, subjectOf, tsa, type Tsa } from './tsa-helpers';
@@ -13,7 +14,7 @@ import { fixtureText, makeToken, privateKey, stampRecord, subjectOf, tsa, type T
 // `--timestamp-trust <pem>` verifies time-stamp tokens against the certificates of a PEM file;
 // `--commitment`, `--history-proof` (once per proof) and `--log` check the record's history.
 // Exit codes: 0 no problem, 1 problems, 2 usage or file error. Only `full view: OK`,
-// `public view: OK` and rule ids are asserted word for word.
+// `public view: OK` (a file without `disclosures`) and rule ids are asserted word for word.
 
 const CLI = join(REPO_ROOT, 'packages', 'consent-record', 'src', 'cli.ts');
 const EXAMPLE = 'spec/examples/digital-double.example.json';
@@ -62,6 +63,36 @@ describe('verify-record CLI', () => {
       expect(run.status, run.output).toBe(0);
       expect(run.output).toContain('full view: OK');
       expect(run.output).toContain('public view: OK');
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'calls a file without disclosures the public view, and checks it once',
+    () => {
+      const path = join(scratch, 'public-view.json');
+      writeFileSync(path, JSON.stringify(toPublicView(readExample())));
+      for (const args of [[path], ['--public', path]]) {
+        const run = cli(...args);
+        expect(run.status, run.output).toBe(0);
+        expect(run.output.match(/view: OK/g)).toEqual(['view: OK']);
+        expect(run.output).toContain('public view: OK');
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'names no view for a file that holds no record',
+    () => {
+      const path = join(scratch, 'no-record.json');
+      for (const text of ['[]', '"text"', 'null', '{"a":']) {
+        writeFileSync(path, text);
+        const run = cli('--public', path);
+        expect(run.status, run.output).toBe(1);
+        expect(run.output).toMatch(/^record: \d+ problem/m);
+        expect(run.output).not.toContain('view:');
+      }
     },
     TIMEOUT,
   );

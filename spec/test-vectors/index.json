@@ -1,6 +1,6 @@
 {
   "profile": "https://grantmark.example/spec/consent-authority-record/0.2.0",
-  "count": 310,
+  "count": 320,
   "cases": [
     {
       "id": "001",
@@ -1861,6 +1861,66 @@
       "file": "cases/310-a-protected-header-that-names-alg-twice.json",
       "description": "a protected header that names alg twice",
       "expect": "R7"
+    },
+    {
+      "id": "311",
+      "file": "cases/311-jwks-whose-alg-is-the-signature-s-alg-ed25519-es256-es384.json",
+      "description": "jwks whose alg is the signature's alg (Ed25519, ES256, ES384)",
+      "expect": "valid"
+    },
+    {
+      "id": "312",
+      "file": "cases/312-an-ed25519-jwk-whose-alg-is-eddsa-its-name-in-rfc-8037.json",
+      "description": "an Ed25519 jwk whose alg is EdDSA, its name in RFC 8037",
+      "expect": "valid"
+    },
+    {
+      "id": "313",
+      "file": "cases/313-an-ed25519-jwk-whose-alg-is-es256.json",
+      "description": "an Ed25519 jwk whose alg is ES256",
+      "expect": "R7"
+    },
+    {
+      "id": "314",
+      "file": "cases/314-an-es256-signature-with-a-jwk-whose-alg-is-eddsa.json",
+      "description": "an ES256 signature with a jwk whose alg is EdDSA",
+      "expect": "R7"
+    },
+    {
+      "id": "315",
+      "file": "cases/315-a-ps256-signature-with-a-jwk-whose-alg-is-rs256.json",
+      "description": "a PS256 signature with a jwk whose alg is RS256",
+      "expect": "R7"
+    },
+    {
+      "id": "316",
+      "file": "cases/316-an-attestation-with-a-jwk-whose-alg-is-es256-for-an-ed25519.json",
+      "description": "an attestation with a jwk whose alg is ES256 for an Ed25519 key",
+      "expect": "R20"
+    },
+    {
+      "id": "317",
+      "file": "cases/317-a-disclosure-with-a-salt-of-32-octets.json",
+      "description": "a disclosure with a salt of 32 octets",
+      "expect": "valid"
+    },
+    {
+      "id": "318",
+      "file": "cases/318-a-disclosure-with-a-salt-of-25-characters-a-length-that-no-o.json",
+      "description": "a disclosure with a salt of 25 characters, a length that no octets have",
+      "expect": "R19"
+    },
+    {
+      "id": "319",
+      "file": "cases/319-a-disclosure-with-a-salt-whose-pad-bits-are-not-zero.json",
+      "description": "a disclosure with a salt whose pad bits are not zero",
+      "expect": "R19"
+    },
+    {
+      "id": "320",
+      "file": "cases/320-a-ps256-signature-with-a-jwk-whose-alg-is-ps256.json",
+      "description": "a PS256 signature with a jwk whose alg is PS256",
+      "expect": "valid"
     }
   ]
 }

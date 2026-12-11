@@ -50,14 +50,21 @@ const PRIVATE_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k', 'priv'];
 
 /**
  * Why a JWK may not verify signatures, or undefined when it may: it holds no private members,
- * and its `use` and `key_ops`, when present, allow verifying (RFC 7517 §4.2, §4.3).
+ * and its `use`, `key_ops` and `alg`, when present, allow verifying with it (RFC 7517 §4.2 to
+ * §4.4). A key of each `kty` and `crv` verifies one algorithm of the profile, so `alg` can be
+ * judged without a signature; an AKP key's `alg` is part of what the key is (`publicKeyOf`).
  */
 export function verificationKeyProblem(jwk: Readonly<Record<string, unknown>>): string | undefined {
   if (PRIVATE_MEMBERS.some((name) => Object.hasOwn(jwk, name))) return 'jwk holds private key members';
   if (jwk['use'] !== undefined && jwk['use'] !== 'sig') return 'jwk.use is not "sig"';
   const ops = jwk['key_ops'];
   if (ops !== undefined && !(Array.isArray(ops) && ops.includes('verify'))) return 'jwk.key_ops does not include "verify"';
-  return undefined;
+  const own = jwk['alg'];
+  if (own === undefined || jwk['kty'] === 'AKP') return undefined;
+  const alg = (Object.keys(ALGS) as Alg[]).find((name) => algMatchesJwk(name, jwk));
+  // RFC 8037 §3.1 called Ed25519 keys' algorithm EdDSA, and many key sets still do (RFC 9864).
+  if (alg === undefined || own === alg || (alg === 'Ed25519' && own === 'EdDSA')) return undefined;
+  return `jwk.alg is not "${alg}"`;
 }
 
 export function isAlg(alg: unknown): alg is Alg {
@@ -76,7 +83,7 @@ export function algMatchesJwk(alg: Alg, jwk: Readonly<Record<string, unknown>>):
  */
 export function thumbprint(jwk: Readonly<Record<string, unknown>>): string {
   const kty = jwk['kty'];
-  const members = typeof kty === 'string' ? THUMBPRINT_MEMBERS[kty] : undefined;
+  const members = typeof kty === 'string' && Object.hasOwn(THUMBPRINT_MEMBERS, kty) ? THUMBPRINT_MEMBERS[kty] : undefined;
   if (!members || members.some((name) => typeof jwk[name] !== 'string')) {
     throw new TypeError('jwk lacks the members its kty requires');
   }

@@ -297,7 +297,8 @@ async function checkProof(at: string, proof: HistoryProof, history: History, out
   if (encoding.length > 0) return { problems: encoding };
 
   const asOf = instant(checkpoint.as_of);
-  if (leaf.seq > history.length && asOf >= history.asOf) {
+  // A leaf for another record is wrong whatever a later response holds: `record_uri` never changes.
+  if (leaf.record_uri === history.recordUri && leaf.seq > history.length && asOf >= history.asOf) {
     return { unchecked: 'the record response is older than the checkpoint: resolve the record again' };
   }
 

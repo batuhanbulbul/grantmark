@@ -18,7 +18,7 @@ import {
   type DerivedState,
   type VersionEffect,
 } from './derive';
-import { digestOf, instant, iso, plusYears, sha256 } from './encoding';
+import { digestOf, fromBase64url, instant, iso, plusYears, sha256 } from './encoding';
 import { pointerToken } from './ijson';
 import { canonicalize } from './jcs';
 import { algMatchesJwk, verifySignature, type SigningStatement } from './jws';
@@ -1644,6 +1644,12 @@ class Checker {
           at,
           `disclosure ${d} does not match its commitment`,
         );
+      }
+      // The schema asks for 22 characters, which hold 16 octets when they are base64url.
+      try {
+        fromBase64url(disc.salt);
+      } catch (error) {
+        this.err('R19', `${at}/salt`, `disclosure ${d} has a salt that does not decode: ${(error as Error).message}`);
       }
       const name = fieldName(first);
       const val = disc.value;

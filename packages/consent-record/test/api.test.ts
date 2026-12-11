@@ -23,6 +23,8 @@ import {
   type ConsentRecord,
 } from './helpers';
 
+const rulesOf = (problems: CheckResult['problems']): string[] => [...new Set(problems.map((problem) => problem.rule))].sort();
+
 const AUTHORITY = 'https://authority.example';
 const AUTHORITY_KEYS = 'https://authority.example/.well-known/jwks.json';
 const SUCCESSOR = 'https://successor-authority.example';
@@ -775,16 +777,60 @@ describe('verifyRecord', () => {
 
     it.each([
       ['null', null],
-      ['keys that is a string', { keys: 'none' }],
-      ['keys with odd entries', { keys: [null, 5, {}, { kty: 'OKP' }] }],
+      ['a string', 'Not Found'],
+      ['an array', [authorityKey.jwk]],
       ['an empty object', {}],
-    ])('does not reject or pass on a malformed key set: %s', async (_name, set) => {
+      ['the body of an error', { error: 'server_error', status: 503 }],
+      ['keys that is a string', { keys: 'none' }],
+      ['keys that is an object', { keys: { 0: authorityKey.jwk } }],
+    ])('leaves the check unchecked when the answer is no JWK Set: %s', async (_name, set) => {
       const result = await verifyRecord(readExample(), {
         keySet: async () => set as unknown as JwkSet,
         did: participantDid,
       });
       expectConsistent(result);
-      expect(result.complete).toBe(false);
+      expect(result.problems, formatProblems(result.problems)).toEqual([]);
+      expect(result.unchecked.map((entry) => entry.check)).toEqual([expect.objectContaining({ kind: 'authority_key_set', at: '/authority_attestation' })]);
+    });
+
+    it.each([
+      ['no keys', []],
+      ['odd entries', [null, 5, {}, { kty: 'OKP' }, { kty: 'constructor' }, { kty: '__proto__' }]],
+    ])('reports R20 for a key set with %s', async (_name, keys) => {
+      const result = await verifyRecord(readExample(), { keySet: async () => ({ keys }) as unknown as JwkSet, did: participantDid });
+      expectConsistent(result);
+      expect(rulesOf(result.problems)).toEqual(['R20']);
+    });
+
+    it('skips odd entries and finds the key after them', async () => {
+      const keys = [null, 5, {}, { kty: 'OKP' }, { kty: 'constructor' }, { kty: '__proto__' }, authorityKey.jwk];
+      const result = await verifyRecord(readExample(), { keySet: async () => ({ keys }) as unknown as JwkSet, did: participantDid });
+      expectConsistent(result);
+      expect(result.complete).toBe(true);
+    });
+
+    it.each([
+      ['Ed25519', true],
+      ['EdDSA', true],
+      ['ES256', false],
+      ['eddsa', false],
+      ['', false],
+      [null, false],
+      [['Ed25519'], false],
+    ])('counts a listed Ed25519 key whose alg is %j: %s (RFC 7517 4.4)', async (alg, counts) => {
+      const result = await verifyRecord(readExample(), {
+        keySet: keySetsWith(AUTHORITY_KEYS, [{ ...authorityKey.jwk, alg } as unknown as Jwk]),
+        did: participantDid,
+      });
+      expectConsistent(result);
+      expect(rulesOf(result.problems)).toEqual(counts ? [] : ['R20']);
+      expect(result.complete).toBe(counts);
+    });
+
+    it('finds the key among entries of the same key that name another algorithm', async () => {
+      const keys = ['ES256', 'EdDSA'].map((alg) => ({ ...authorityKey.jwk, alg }));
+      const result = await verifyRecord(readExample(), { keySet: keySetsWith(AUTHORITY_KEYS, keys), did: participantDid });
+      expect(result.complete).toBe(true);
     });
   });
 
@@ -811,6 +857,19 @@ describe('verifyRecord', () => {
       expectConsistent(result);
       expect(result.problems, formatProblems(result.problems)).toEqual([]);
       expect(result.complete).toBe(true);
+    });
+
+    it.each([
+      ['EdDSA', true],
+      ['ES256', false],
+    ])('takes a resolved Ed25519 key whose alg is %s: %s', async (alg, counts) => {
+      const result = await verifyRecord(readExample(), {
+        keySet,
+        did: didResolver(new Map([[PARTICIPANT_DID, { ...participantKey.jwk, alg }]])),
+      });
+      expectConsistent(result);
+      expect(result.complete).toBe(counts);
+      expect(rulesOf(result.problems)).toEqual(counts ? [] : ['R7']);
     });
 
     it('resolves each did_url on its own', async () => {

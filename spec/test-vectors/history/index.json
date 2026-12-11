@@ -1,6 +1,6 @@
 {
   "profile": "https://grantmark.example/spec/consent-authority-history/0.1.0",
-  "count": 91,
+  "count": 92,
   "cases": [
     {
       "id": "001",
@@ -921,6 +921,16 @@
       ],
       "log": "history/logs/authority.json",
       "expect": "H7"
+    },
+    {
+      "id": "092",
+      "description": "an older response and a proof of another record, whose leaf names an event the response does not have",
+      "record": "history/records/older-response.json",
+      "proofs": [
+        "history/proofs/checkpoint-4-another-record.json"
+      ],
+      "log": "history/logs/authority.json",
+      "expect": "H2"
     }
   ]
 }

@@ -4,7 +4,7 @@
  * usage: npm run verify-record -- <record.json> [--public] [--key-sets <file.json>]
  *        [--timestamp-trust <file.pem>] [--require-pq-attestation]
  *        [--commitment <file.json>] [--history-proof <file.json>]... [--log <file.json>]
- *   --public    also verify the public view (the record without `disclosures`)
+ *   --public    also verify the public view (the record without `disclosures`), if the file has the full one
  *   --key-sets  a JSON file mapping each `keys_uri` to its JWK Set, for the authority key set check
  *   --timestamp-trust  a PEM file of the certificates you trust as time-stamping authorities, for
  *               the time-stamp token check; without it no token is verified
@@ -91,11 +91,11 @@ async function main(args: string[]): Promise<number> {
   }
 
   const history = commitment === undefined && proofs.length === 0 ? undefined : await verifyHistory(bytes, { commitment, proofs }, resolvers);
-  const results: [string, VerifyResult][] = [['full view', history?.record ?? (await verifyRecord(bytes, resolvers))]];
-  if (publicView) {
-    const parsed = parseText(bytes);
-    if (parsed.ok) results.push(['public view', await verifyRecord(toPublicView(parsed.value), resolvers)]);
-  }
+  const given = history?.record ?? (await verifyRecord(bytes, resolvers));
+  const parsed = parseText(bytes);
+  const isRecord = parsed.ok && typeof parsed.value === 'object' && parsed.value !== null && !Array.isArray(parsed.value);
+  const results: [string, VerifyResult][] = [[isRecord ? `${given.view} view` : 'record', given]];
+  if (publicView && parsed.ok && given.view === 'full') results.push(['public view', await verifyRecord(toPublicView(parsed.value), resolvers)]);
   let ok = true;
   const notChecked = new Set<string>();
   for (const [name, result] of results) {

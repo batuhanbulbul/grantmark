@@ -141,7 +141,7 @@ export interface CheckResult {
  * DID document once.
  */
 export interface Resolvers {
-  /** The JWK Set published at `keysUri`. */
+  /** The JWK Set published at `keysUri`. An answer without an array `keys` counts as none. */
   readonly keySet?: (keysUri: string) => Promise<JwkSet | undefined>;
   /** The public key of the verification method that `didUrl` names. */
   readonly did?: (didUrl: string) => Promise<Jwk | undefined>;

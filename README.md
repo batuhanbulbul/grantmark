@@ -110,7 +110,7 @@ to a *consent authority*: a service that holds and resolves the current consent 
 CAWG draft leaves the format of the authority's answer open. [`spec/`](spec/README.md)
 proposes one for consent to use a living adult's name, image, likeness and voice, for
 example for a digital replica: a JSON Schema, a complete example record, the validation
-rules and 310 test vectors. It is draft 0.2.0 and not endorsed by CAWG, DIF or C2PA.
+rules and 320 test vectors. It is draft 0.2.0 and not endorsed by CAWG, DIF or C2PA.
 
 `@grantmark/consent-record` verifies a record against the schema and every rule:
 
@@ -132,7 +132,7 @@ attestation is not post-quantum
 An optional [history extension](spec/history.md) lets others than the authority check that a
 record's history was not rewritten after the asset was signed, or after a checkpoint that
 holds it was logged: a commitment in the asset, and proofs from signed checkpoints in a log
-that the authority does not run. It is draft 0.1.0 with 91 test vectors of its own.
+that the authority does not run. It is draft 0.1.0 with 92 test vectors of its own.
 `--commitment`, `--history-proof` and `--log` check the evidence.
 
 The license record that the server publishes today (`/v1/licenses/{id}`) predates this

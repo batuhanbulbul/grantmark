@@ -151,16 +151,17 @@ function ask(cache: Cache): boolean {
 
 /**
  * The thumbprints a key set lists: of each key that has no other `kid` and may verify
- * signatures (a public key whose `use` and `key_ops` allow it). `undefined` when the answer is
- * no object, which breaks the resolver's contract and says nothing about the record. The
- * resolver is called in here, so that a call that throws is kept as a failed answer too.
+ * signatures (a public key whose `use`, `key_ops` and `alg` allow it). `undefined` when the
+ * answer is no JWK Set, an object with an array `keys` (RFC 7517 §5), such as the body of an
+ * error: that says nothing about the record. The resolver is called in here, so that a call that
+ * throws is kept as a failed answer too.
  */
 export async function listedKeys(call: () => Promise<JwkSet | undefined>): Promise<ReadonlySet<string> | undefined> {
   const set: unknown = await call();
   if (typeof set !== 'object' || set === null) return undefined;
-  const listed = new Set<string>();
   const keys: unknown = (set as { keys?: unknown }).keys;
-  if (!Array.isArray(keys)) return listed;
+  if (!Array.isArray(keys)) return undefined;
+  const listed = new Set<string>();
   for (const key of keys as unknown[]) {
     if (key === null || typeof key !== 'object') continue;
     const own = (key as Record<string, unknown>)['kid'];

@@ -6,8 +6,12 @@ Not legal advice. On 2026-11-20 the text was aligned with content v0.22 of the C
 draft as proposed in [cawg-consent-assertion PR #5][cawg-pr5], which was still open on
 2026-12-11. Later additions: "Algorithm transition" (2026-12-04), the check of time-stamp
 tokens (2026-12-09, step 5 under "Signing statements") and the optional
-[history extension](history.md) (2026-12-11). The schema, the profile identifier and the test
-vectors of the profile have not changed since draft 0.2.0 was published.
+[history extension](history.md) (2026-12-11). Changes of 2026-12-11: a key whose `alg` names
+another algorithm verifies no signature (R7), and the salt of a disclosure has to decode (R19);
+an answer that is not a JWK Set leaves a signature unchecked instead of failing it (step 4); and
+step 5 says which certificate is the signer's, how a path length constraint counts, and which
+digest algorithms and TSTInfo elements a token may have. The schema, the profile identifier and
+the first 310 test vectors have not changed since draft 0.2.0 was published.
 
 A C2PA manifest can carry a CAWG consent assertion, `cawg.consent`. Each of its references
 points to an authoritative source; one kind of source is a *consent authority*, "a service
@@ -54,10 +58,10 @@ Decisions are dated 2026-10-27 unless they name another date, and those of that 
 checked again against the proposed content v0.22 on 2026-11-20. They build only on published
 specifications: C2PA 2.x, CAWG consent assertion 1.0 draft (12 July 2026, content v0.21; v0.22
 as proposed in PR #5), the CAWG identity assertion, CAWG training and data mining assertion
-1.1, JSON Schema 2020-12, RFC 3161, RFC 3339, RFC 3986, RFC 4648, RFC 5652, RFC 5816,
-RFC 6454, RFC 6838, RFC 7493, RFC 7515, RFC 7517, RFC 7518, RFC 7638, RFC 7797, RFC 8032,
-RFC 8037, RFC 8785, RFC 9110, RFC 9864, RFC 9964, BCP 47, FIPS 186-5, FIPS 204, ISO 3166-1,
-ISO 3166-2, ISO 4217 and ISO 17442-2.
+1.1, JSON Schema 2020-12, RFC 3161, RFC 3339, RFC 3986, RFC 4648, RFC 5280, RFC 5652,
+RFC 5816, RFC 6454, RFC 6838, RFC 7493, RFC 7515, RFC 7517, RFC 7518, RFC 7638, RFC 7797,
+RFC 8032, RFC 8037, RFC 8785, RFC 9110, RFC 9864, RFC 9882, RFC 9964, BCP 47, FIPS 186-5,
+FIPS 204, ISO 3166-1, ISO 3166-2, ISO 4217 and ISO 17442-2.
 
 | ID | Decision | Reason |
 |---|---|---|
@@ -128,40 +132,50 @@ names, and it decodes to exactly `{"alg": <alg>, "b64": false, "crit": ["b64"], 
 1. rebuilds the statement and checks the JWS with `jwk`;
 2. checks that the header is exactly as above and that `kid` is the RFC 7638 thumbprint of `jwk`;
 3. checks `key_binding`: for `did`, that `did_url` resolves to a verification method with this
-   key, and that its DID (the part before any `/`, `?` or `#`) is listed in clear for the
-   signer (R6); for `x509`, that the first certificate of `x5c` holds this key, chains to an
-   anchor the verifier trusts, was valid and not revoked at `signed_at`, and is tied to the
-   signer by an identifier listed in clear (R6): a `dNSName` subjectAltName equal to a
-   `domain` identifier, an LEI (ISO 17442-2) equal to an `lei` identifier, or the
-   certificate's SHA-256 equal to an `x509_sha256` identifier; for `authority_verified`, it
-   relies on `verified_by`, the authority in charge at `verified_at` (R6);
+   key, whose JWK, if it has one, allows verifying as for `jwk` under R7, and that its DID (the
+   part before any `/`, `?` or `#`) is listed in clear for the signer (R6); for `x509`, that
+   the first certificate of `x5c` holds this key, chains to an anchor the verifier trusts, was
+   valid and not revoked at `signed_at`, and is tied to the signer by an identifier listed in
+   clear (R6): a `dNSName` subjectAltName equal to a `domain` identifier, an LEI (ISO 17442-2)
+   equal to an `lei` identifier, or the certificate's SHA-256 equal to an `x509_sha256`
+   identifier; for `authority_verified`, it relies on `verified_by`, the authority in charge at
+   `verified_at` (R6);
 4. for an authority's signature, checks that `kid` is listed in that authority's key set:
    `authority.keys_uri` for the serving authority, and the `keys_uri` of its last
    `authority_transferred` event for an authority that handed the record over. An authority
    has one key set per record, so it keeps listed there every key it signed the record with,
    including keys from an earlier time in charge. A key set entry counts only if it is a
-   public key whose `kid`, if present, is the signature's `kid` and whose `use` and
-   `key_ops` allow verifying, as for `jwk` under R7. A verifier
-   that cannot fetch a key set cannot check that signature; how a key set outlives its
-   authority is open question 11;
+   public key whose `kid`, if present, is the signature's `kid` and whose `use`, `key_ops`
+   and `alg` allow verifying, as for `jwk` under R7. A verifier that cannot fetch a key set
+   cannot check that signature, and neither can one whose answer is not a JWK Set, that is, not
+   an object with an array `keys` (RFC 7517 §5); how a key set outlives its authority is open
+   question 11;
 5. for a signature with a `timestamp_token`, verifies the token against time-stamping
    authorities that it trusts, as an RFC 3161 token (RFC 5652 SignedData, RFC 5816 for the
    signing certificate), and takes its time from `genTime`. The token counts only if all of
    this holds:
    - it is DER (a verifier need not check that the members of a `SET OF` are in sorted order,
-     or that a `genTime` fraction has no trailing zero), its `eContentType` is
-     `id-ct-TSTInfo`, and it has one signer;
+     that a `genTime` fraction has no trailing zero, or the content of elements it does not
+     use, such as `accuracy`, `ordering` and `nonce`), its `eContentType` is `id-ct-TSTInfo`,
+     and it has one signer;
+   - its `TSTInfo` has each optional element at most once and in order, no critical extension,
+     and a `tsa`, if any, that is a `directoryName` equal to the subject of the signer's
+     certificate;
    - its message imprint is SHA-256 of the signature's decoded octets;
    - the signer's certificate is among the certificates of the token or is a trusted
      certificate, and chains to a trusted one through certificates each valid at `genTime`,
      with every issuer a CA that may sign certificates and a path length constraint, the
-     trusted certificate's included, kept;
+     trusted certificate's included, kept (RFC 5280 §4.2.1.9; a self-issued certificate, one
+     whose issuer and subject are the same octets, does not count). One such chain is enough,
+     whatever others the certificates allow;
    - the signer's certificate has an extended key usage extension that is critical and
      contains only `id-kp-timeStamping`, and a key usage extension, if it has one, that
      allows `digitalSignature` or `nonRepudiation`;
    - the signed attributes carry the content type, the message digest of the `TSTInfo`
-     (matching it), and the signing certificate (RFC 5816) matching the signer's certificate by hash
-     and, if given, by issuer and serial number;
+     (matching it), and the signing certificate (RFC 5816) matching the signer's certificate by
+     hash and, if given, by issuer and serial number. Where several certificates fit the signer
+     identifier, as a renewed one of the same key does, the signer's is the one that matches.
+     Only the first `ESSCertIDv2` is read: later ones do not limit the chain;
    - the signature over the signed attributes verifies with the signer's key.
 
    A verifier does not check revocation, name constraints or policy constraints here, and
@@ -176,14 +190,18 @@ names, and it decodes to exactly `{"alg": <alg>, "b64": false, "crit": ["b64"], 
    `ES512`, `RS*` or `ML-DSA-44` and `ML-DSA-87`; the consumer maps its cut-offs onto these
    names.) The verifier reports the time, the algorithm of the token's signature and the algorithm of the
    signature on each certificate from the time-stamping certificate up to, but not including,
-   the trusted one, so that the consumer can apply "Algorithm transition". It reads the time
-   from `genTime` and does not apply the token's `accuracy`. It may leave a token unchecked
-   that goes beyond limits it documents; the reference verifier's are in `LIMITS`: the size of
-   a token, the number of tokens and of trusted certificates per record, at most 8
-   certificates in a token, and a number of signature checks while building chains. A token it cannot verify, or has no
-   authority to verify it against, leaves the signature's check unchecked and the record not
-   fully verified. It does not make the record invalid, since a token only helps a signature
-   count.
+   the trusted one, so that the consumer can apply "Algorithm transition". The signer's digest
+   algorithm is SHA-256, SHA-384 or SHA-512; with ML-DSA it may be any of them. (Of these,
+   RFC 9882 §3.3 lists SHA-384 and SHA-512 as suitable for `ML-DSA-65` and SHA-512 for
+   `ML-DSA-87`, and lets a verifier refuse a weaker one. Here that would gain nothing, since the
+   message imprint is SHA-256.) The verifier does not apply the token's `accuracy` to the time.
+   It may leave a token unchecked that goes beyond limits it documents. The reference verifier
+   takes at most 6 certificates in a chain, the signer's and the trusted one included; its other
+   limits are in `LIMITS`: the size of a token, the number of tokens and of trusted certificates
+   per record, at most 8 certificates in a token, and a number of signature checks while
+   building chains. A token it cannot verify, or has no authority to verify it against, leaves
+   the signature's check unchecked and the record not fully verified. It does not make the
+   record invalid, since a token only helps a signature count.
 
 A verifier may resolve no more key sets and DID URLs for one record than a number it
 documents; it resolves the serving authority's key set first. It then cannot check the
@@ -201,9 +219,9 @@ independently.
 ## Commitments and the two views
 
 A withheld value is replaced by `{"commitment": base64url(SHA-256(UTF-8(JCS([salt,
-value]))))}`, where `salt` is at least 16 random bytes in base64url. The full view adds
-`disclosures`, which maps each commitment to `{salt, value}`. The public view is the same
-record without `disclosures`. Agreement digests, every signature and the authority
+value]))))}`, where `salt` is at least 16 random bytes in base64url without padding (R19). The
+full view adds `disclosures`, which maps each commitment to `{salt, value}`. The public view is
+the same record without `disclosures`. Agreement digests, every signature and the authority
 attestation are computed over the committed form, so both views verify.
 
 Commitments can replace `display_name`, identifier values, the consent document `title`,
@@ -413,9 +431,11 @@ unreserved, reserved and percent-encoded characters only.
   `kty` and `pub`, RFC 9964 §6), with their values as written, `jwk` is encoded as RFC 7518
   §2 and §6, RFC 8037 §2 and RFC 8032 §5.1.5 require: `x` and `y` of 32 (P-256) or 48
   (P-384) bytes, `x` of 32 bytes for Ed25519, and `n` and `e` without leading zero octets.
-  A `jwk` whose `use` is not `sig`, or whose `key_ops` lacks `verify`, verifies no signature
-  (RFC 7517 §4.2, §4.3). Every `x5c` item is standard base64 (RFC 4648 §4) with the padding
-  its length needs and pad bits of zero (§3.5).
+  A `jwk` whose `use` is not `sig`, whose `key_ops` lacks `verify`, or whose `alg` is not the
+  signature's `alg` verifies no signature (RFC 7517 §4.2 to §4.4). Each of these members may be
+  left out, except the `alg` of an `AKP` key. An Ed25519 key may also say `EdDSA`, the name
+  RFC 8037 gave the algorithm. Every `x5c` item is standard base64 (RFC 4648 §4) with the
+  padding its length needs and pad bits of zero (§3.5).
 - **R8** Events are numbered 1, 2, … in order, each `prev_digest` is the digest of the
   previous event, `recorded_at` never decreases, and no event is recorded after `as_of`.
 - **R9** Every version has exactly one version event, in version order. Its `ref_digest` is
@@ -487,8 +507,9 @@ unreserved, reserved and percent-encoded characters only.
 - **R18** `freshness.next_change_at` equals the derived next change.
 - **R19** Every disclosure matches a commitment in the record and has the type of the field it
   replaces. A commitment may appear more than once, but only in place of fields of the same
-  name. Members of a `jwk` are key material, never commitments. A compensation item's `cap`
-  has the currency of its `amount`.
+  name. Members of a `jwk` are key material, never commitments. Every `salt` is the canonical
+  base64url form of its octets: a length that some octets have, and pad bits of zero
+  (RFC 4648 §3.5). A compensation item's `cap` has the currency of its `amount`.
 - **R20** `authority_attestation` is made by the serving authority, at `as_of`, and verifies.
 
 A record with `example: true` conveys no consent.

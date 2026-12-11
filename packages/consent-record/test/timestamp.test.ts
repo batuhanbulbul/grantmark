@@ -571,6 +571,81 @@ describe('path length constraints (RFC 5280 4.2.1.9)', () => {
     const allowed = madeTsa('TSA under CA under ec-root', RSA.key, { issuer: belowRoot }, [belowRoot.cert]);
     verifiedAt((await attestationToken(by({ tsa: allowed }), trust('ec-root'))).result, ATTESTATION);
   });
+
+  it('does not count a self-issued certificate, such as one for a new key of the root', async () => {
+    const [oldKey, newKey, key] = Array.from({ length: 3 }, () => generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey) as [KeyObject, KeyObject, KeyObject];
+    const subject = testName('Root with a new key');
+    const root = { name: subject, key: oldKey, spki: spkiOf(oldKey) };
+    const counts = async (pathLength: number, intermediates: 1 | 2) => {
+      const anchor = madeCa('Root with a new key', oldKey, { issuer: root, pathLength });
+      const rollover = madeCa('Root with a new key', newKey, { issuer: root });
+      const first = madeCa('CA under the new key', key, { issuer: rollover });
+      const last = intermediates === 1 ? first : madeCa('Second CA under the new key', EC.key, { issuer: first });
+      const chain = [rollover.cert, first.cert, ...(last === first ? [] : [last.cert])];
+      const { result } = await attestationToken(by({ tsa: madeTsa('TSA under the new key', RSA.key, { issuer: last }, chain) }), [anchor.cert.toString('base64')]);
+      return result.timestamps.some((entry) => entry.at === ATTESTATION);
+    };
+    expect(await counts(1, 1)).toBe(true);
+    expect(await counts(0, 1)).toBe(false);
+    expect(await counts(1, 2)).toBe(false);
+    expect(await counts(2, 2)).toBe(true);
+  });
+
+  it.each([
+    ['first', 0x21n, 1n << 120n],
+    ['last', 1n << 120n, 0x21n],
+  ])('takes the chain that keeps to the constraints when another one, tried %s, breaks them', async (_place, barredSerial, allowedSerial) => {
+    // One CA key with two certificates: under an intermediate with pathlen 0, and under the root.
+    // A token's certificates are in DER order, the shorter first, so the serials set the order.
+    const key = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey;
+    const barred = madeCa('CA with two certificates', key, { issuer: fixtureIssuer('ec-int'), serial: barredSerial });
+    const allowed = madeCa('CA with two certificates', key, { issuer: EC_ROOT, serial: allowedSerial });
+    expect(barred.cert.length < allowed.cert.length).toBe(barredSerial < allowedSerial);
+    const token = (...chain: Buffer[]) => attestationToken(by({ tsa: madeTsa('TSA under a CA with two certificates', RSA.key, { issuer: allowed }, chain) }), trust('ec-root'));
+    const int = certificate('ec-int');
+    expectUnchecked((await token(barred.cert, int)).result, ATTESTATION);
+    verifiedAt((await token(allowed.cert)).result, ATTESTATION);
+    verifiedAt((await token(barred.cert, allowed.cert, int)).result, ATTESTATION);
+  });
+});
+
+describe('a signer named by its key identifier (RFC 5652 5.3)', () => {
+  const byKey = (options: TokenOptions): TokenOptions => ({ ...options, mutate: { ...options.mutate, sidKeyIdentifier: true } });
+
+  it('verifies', async () => {
+    const { result } = await attestationToken(by(byKey({ tsa: RSA })), ROOTS);
+    expect(verifiedAt(result, ATTESTATION).alg).toBe('RS256');
+  });
+
+  it('is the certificate that the signing certificate attribute names, when two have its key', async () => {
+    const before = madeTsa('Renewed TSA', EC.key, { issuer: EC_ROOT, notAfter: '20270101000000Z' });
+    const after = madeTsa('Renewed TSA', EC.key, { issuer: EC_ROOT, notBefore: '20260101000000Z' });
+    for (const [tsaOf, other] of [[before, after], [after, before]] as const) {
+      for (const certificates of [[tsaOf.cert, other.cert], [other.cert, tsaOf.cert]]) {
+        const { result } = await attestationToken(by(byKey({ tsa: tsaOf, certificates })), trust('ec-root'));
+        verifiedAt(result, ATTESTATION);
+      }
+      // The other one is trusted itself, and is found first.
+      const { result } = await attestationToken(by(byKey({ tsa: tsaOf })), [other.cert.toString('base64'), ...trust('ec-root')]);
+      verifiedAt(result, ATTESTATION);
+    }
+  });
+
+  it('is the named certificate also when the other one would be valid at the time and it is not', async () => {
+    const expired = madeTsa('Renewed TSA', EC.key, { issuer: EC_ROOT, notAfter: '20260101000000Z' });
+    const renewed = madeTsa('Renewed TSA', EC.key, { issuer: EC_ROOT, notBefore: '20260101000000Z' });
+    const { result } = await attestationToken(by(byKey({ tsa: expired, certificates: [expired.cert, renewed.cert] })), trust('ec-root'));
+    expectUnchecked(result, ATTESTATION);
+  });
+
+  it('does not count when the attribute names neither certificate', async () => {
+    const other = madeTsa('Another certificate of the key', EC.key, { issuer: EC_ROOT });
+    const { result } = await attestationToken(
+      by(byKey({ tsa: EC, certificates: [EC.cert, ...EC.chain, other.cert], mutate: { signingCertificate: { of: certificate('rsa-tsa') } } })),
+      ROOTS,
+    );
+    expectUnchecked(result, ATTESTATION);
+  });
 });
 
 describe('the extensions of the certificates', () => {
@@ -899,6 +974,7 @@ const UNSUPPORTED: [string, TokenOptions][] = [
 describe('a token that does not count', () => {
   const ALL = trust('rsa-root', 'ec-root', 'mldsa-root');
   const NOTE = attribute('2.999.9.3', octetString(Buffer.from('a note')));
+  const TSA_FIELD = contextConstructed(0, contextConstructed(4, certificateParts(RSA.cert).subject));
 
   const cases: [string, TokenOptions][] = [
     // The message imprint.
@@ -922,6 +998,15 @@ describe('a token that does not count', () => {
       "its signing certificate attribute's issuerSerial has another serial",
       { tsa: RSA, mutate: { signingCertificate: { issuerSerial: { serial: integer(0x0103n) } } } },
     ],
+    ['an element follows issuerSerial in its signing certificate attribute', { tsa: RSA, mutate: { signingCertificate: { trailer: NULL } } }],
+    [
+      'an element follows issuerSerial in its signing certificate attribute, which names its hash',
+      { tsa: RSA, mutate: { signingCertificate: { hash: 'sha512', trailer: NULL } } },
+    ],
+    // RFC 3161 2.4.2: the optional elements of TSTInfo come once each and in order.
+    ['it gives its tsa field twice', { tsa: RSA, tsaName: certificateParts(RSA.cert).subject, mutate: { tstInfoTrailer: [TSA_FIELD] } }],
+    ['it gives its nonce twice', { tsa: RSA, nonce: 1n, mutate: { tstInfoTrailer: [integer(1n)] } }],
+    ['its nonce comes after its tsa field', { tsa: RSA, tsaName: certificateParts(RSA.cert).subject, mutate: { tstInfoTrailer: [integer(1n)] } }],
     // The signer and its signature.
     ['its signature is corrupt (RS256)', { tsa: RSA, mutate: { corruptSignature: true } }],
     ['its signature is corrupt (ES256)', { tsa: EC, mutate: { corruptSignature: true } }],

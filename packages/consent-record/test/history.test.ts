@@ -798,13 +798,14 @@ describe('H0 on a proof', () => {
 });
 
 describe('H2 and an older response', () => {
-  it('leaves even a proof of another record unchecked when its leaf names an event beyond the response', async () => {
-    // "It reports the proof as not checked, judges none of H2 to H7."
+  it('is H2 for a proof of another record, also when its leaf names an event beyond the response', async () => {
+    // "A leaf that names another record fails H2 at once."
     const older = readVectorRecord('history/records/older-response.json');
     const other = readVectorRecord('history/records/another-record.json');
     const made = makeCheckpoint(other, 4, AS_OF[3]);
     const proofs = [made.proof];
-    expectUnchecked(await verifyHistory(older, { proofs }, resolversFor(older, [made.entry])), { proofs });
+    expect(made.proof.leaf.seq).toBeGreaterThan(older.state.events.length);
+    expectOnly(await verifyHistory(older, { proofs }, resolversFor(older, [made.entry])), 'H2', { proofs });
   });
 
   it('does not excuse a commitment beyond the last event', async () => {

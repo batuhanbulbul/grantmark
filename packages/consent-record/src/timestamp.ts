@@ -48,6 +48,9 @@ const OID = {
 /** The critical extensions this check processes; a certificate with another one is not used. */
 const KNOWN_CRITICAL = new Set<string>([OID.basicConstraints, OID.keyUsage, OID.extKeyUsage, OID.subjectKeyId]);
 
+/** TSTInfo's optional elements in their order: accuracy, ordering, nonce, tsa, extensions. */
+const TST_OPTIONAL: readonly number[] = [TAG.sequence, TAG.boolean, TAG.integer, context(0, true), context(1, true)];
+
 const HASHES: Readonly<Record<string, 'sha256' | 'sha384' | 'sha512'>> = {
   '2.16.840.1.101.3.4.2.1': 'sha256',
   '2.16.840.1.101.3.4.2.2': 'sha384',
@@ -94,6 +97,8 @@ interface Cert {
   readonly key: KeyObject;
   readonly issuer: Uint8Array;
   readonly subject: Uint8Array;
+  /** Issuer and subject are the same octets. */
+  readonly selfIssued: boolean;
   readonly serial: Uint8Array;
   readonly notBefore: number;
   readonly notAfter: number;
@@ -200,7 +205,11 @@ function verifyTokenOrThrow(at: string, token: string, signature: string, trust:
   integerOctets(tst[3], 'TSTInfo serialNumber');
   const genTime = timeOf(expectTag(tst[4], TAG.generalizedTime, 'genTime'), 'genTime', true);
   let tsaName: Uint8Array | undefined;
+  let last = -1;
   for (const extra of tst.slice(5)) {
+    const place = TST_OPTIONAL.indexOf(extra.tag);
+    if (place !== -1 && place <= last) throw new TokenError('TSTInfo repeats an element or has one out of order');
+    last = place;
     if (extra.tag === TAG.sequence || extra.tag === TAG.boolean || extra.tag === TAG.integer) continue; // accuracy, ordering, nonce
     if (extra.tag === context(0, true)) {
       const name = expectTag(onlyChild(extra), context(4, true), 'TSTInfo tsa (only a directoryName is read)');
@@ -220,7 +229,7 @@ function verifyTokenOrThrow(at: string, token: string, signature: string, trust:
   const info = children(expectTag(signers[0], TAG.sequence, 'SignerInfo'), 8);
   const infoVersion = smallInteger(info[0], 'SignerInfo version');
   const sid = info[1];
-  const signer = findSigner(sid, infoVersion, certs, trust);
+  const named = signerCandidates(sid, infoVersion, certs, trust);
   const digestAlgorithm = children(expectTag(info[2], TAG.sequence, 'digest algorithm'), 2);
   const digestHash = HASHES[oidOf(digestAlgorithm[0], 'digest algorithm')];
   if (!digestHash) throw new TokenError('the signer digest algorithm is not SHA-2');
@@ -241,7 +250,7 @@ function verifyTokenOrThrow(at: string, token: string, signature: string, trust:
   if (oidOf(contentType, 'contentType attribute') !== OID.tstInfo) throw new TokenError('the contentType attribute is not id-ct-TSTInfo');
   const messageDigest = expectTag(onlySingle(attrs.get(OID.messageDigest), 'messageDigest attribute'), TAG.octetString, 'messageDigest').body;
   if (!equalBytes(messageDigest, createHash(digestHash).update(eContent).digest())) throw new TokenError('the messageDigest attribute does not match the TSTInfo');
-  checkSigningCertificate(onlySingle(attrs.get(OID.signingCertificateV2), 'signingCertificateV2 attribute'), signer);
+  const signer = signerAmong(named, onlySingle(attrs.get(OID.signingCertificateV2), 'signingCertificateV2 attribute'));
 
   // TSA name, if the TSTInfo gives one
   if (tsaName && !equalBytes(tsaName, signer.subject)) throw new TokenError('TSTInfo names another TSA than the signer certificate');
@@ -318,7 +327,7 @@ function signedAttributes(signedAttrs: Der): Map<string, Der> {
   return out;
 }
 
-/** RFC 5816: the first ESSCertIDv2 must hold the hash of the signer certificate. */
+/** RFC 5816: the first ESSCertIDv2 must hold the hash of the signer certificate. Later ones are not used. */
 function checkSigningCertificate(value: Der, signer: Cert): void {
   const outer = children(expectTag(value, TAG.sequence, 'SigningCertificateV2'), 2);
   const ids = children(expectTag(outer[0], TAG.sequence, 'certs'), 16);
@@ -336,6 +345,7 @@ function checkSigningCertificate(value: Der, signer: Cert): void {
   if (!equalBytes(certHash, createHash(hash).update(signer.raw).digest())) {
     throw new TokenError('the signing certificate attribute does not match the signer certificate');
   }
+  if (first.length > index + 2) throw new TokenError('ESSCertIDv2 has an unexpected element');
   // issuerSerial, when given, names the signer certificate's issuer and serial number too.
   const issuerSerial = first[index + 1];
   if (issuerSerial !== undefined) {
@@ -443,6 +453,7 @@ function readCertificate(raw: Uint8Array): Cert {
     key,
     issuer,
     subject,
+    selfIssued: equalBytes(issuer, subject),
     serial,
     notBefore,
     notAfter,
@@ -473,24 +484,42 @@ function keyProblem(key: KeyObject): string | undefined {
   return `a key of type ${type ?? 'unknown'}`;
 }
 
-function findSigner(sid: Der | undefined, version: number, certs: readonly Cert[], trust: TimestampTrust): Cert {
+/**
+ * The certificates, trusted or in the token, that the signer identifier fits. A subject key
+ * identifier names a key, so it fits both the old and the renewed certificate of one.
+ */
+function signerCandidates(sid: Der | undefined, version: number, certs: readonly Cert[], trust: TimestampTrust): readonly Cert[] {
   if (!sid) throw new TokenError('SignerInfo has no signer identifier');
   const pool = [...trust.anchors.values(), ...certs];
-  let found: Cert | undefined;
+  let found: readonly Cert[];
   if (sid.tag === TAG.sequence) {
     if (version !== 1) throw new TokenError('SignerInfo version does not fit its identifier');
     const parts = children(sid, 2);
     const issuer = expectTag(parts[0], TAG.sequence, 'sid issuer').raw;
     const serial = integerOctets(parts[1], 'sid serial');
-    found = pool.find((cert) => equalBytes(cert.issuer, issuer) && equalBytes(cert.serial, serial));
+    found = pool.filter((cert) => equalBytes(cert.issuer, issuer) && equalBytes(cert.serial, serial));
   } else if (sid.tag === context(0, false)) {
     if (version !== 3) throw new TokenError('SignerInfo version does not fit its identifier');
-    found = pool.find((cert) => cert.ski !== undefined && equalBytes(cert.ski, sid.body));
+    found = pool.filter((cert) => cert.ski !== undefined && equalBytes(cert.ski, sid.body));
   } else {
     throw new TokenError('SignerInfo identifier is of an unknown kind');
   }
-  if (!found) throw new TokenError('the signer certificate is neither in the token nor trusted');
+  if (found.length === 0) throw new TokenError('the signer certificate is neither in the token nor trusted');
   return found;
+}
+
+/** The candidate that the signing certificate attribute holds the hash of. */
+function signerAmong(candidates: readonly Cert[], attribute: Der): Cert {
+  let problem: unknown;
+  for (const cert of candidates) {
+    try {
+      checkSigningCertificate(attribute, cert);
+      return cert;
+    } catch (error) {
+      problem ??= error;
+    }
+  }
+  throw problem;
 }
 
 const KEY_USAGE_DIGITAL_SIGNATURE = 0x80;
@@ -518,6 +547,7 @@ function buildPath(signer: Cert, certs: readonly Cert[], trust: TimestampTrust, 
   const budget = { left: LIMITS.timestampChainChecksPerToken };
   const anchors = [...trust.anchors.values()];
   const links = certs.filter((cert) => !trust.anchors.has(cert.id));
+  let tooLong = false;
   const extend = (path: Cert[]): Cert[] | undefined => {
     const current = path[path.length - 1]!;
     if (trust.anchors.has(current.id)) return path;
@@ -528,18 +558,26 @@ function buildPath(signer: Cert, certs: readonly Cert[], trust: TimestampTrust, 
       if (genTime < candidate.notBefore || genTime > candidate.notAfter) continue;
       if (!candidate.ca || (candidate.keyUsage !== undefined && (candidate.keyUsage & KEY_USAGE_KEY_CERT_SIGN) === 0)) continue;
       if (!issuedBy(current, candidate, trust, budget)) continue;
+      // pathLenConstraint: the CA certificates below this one, between it and the signer, without
+      // the self-issued ones (RFC 5280 §4.2.1.9), such as those of a key change. Another chain may
+      // keep to it where this one does not.
+      const below = path.slice(1).filter((cert) => !cert.selfIssued).length;
+      if (candidate.pathLen !== undefined && below > candidate.pathLen) {
+        tooLong = true;
+        continue;
+      }
       const done = extend([...path, candidate]);
       if (done) return done;
     }
     return undefined;
   };
   const path = extend([signer]);
-  if (!path) throw new TokenError('the signer certificate does not chain to a trusted certificate valid at genTime');
-  // pathLenConstraint: CA certificates below an issuer, between it and the signer.
-  path.forEach((cert, index) => {
-    if (index >= 1 && cert.pathLen !== undefined && index - 1 > cert.pathLen) throw new TokenError('the chain is longer than a path length constraint allows');
-  });
-  return path;
+  if (path) return path;
+  throw new TokenError(
+    tooLong
+      ? 'the chain is longer than a path length constraint allows'
+      : 'the signer certificate does not chain to a trusted certificate valid at genTime',
+  );
 }
 
 /** Whether `issuer`'s key signed `child`, with a signature algorithm and key this check relies on. */

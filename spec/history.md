@@ -5,7 +5,9 @@ profile](README.md), draft 0.2.0, and is optional: it changes nothing in that pr
 schema or its test vectors, and a record is verified the same way without it. Experimental,
 not affiliated with or endorsed by CAWG, DIF or C2PA. Not legal advice. It answers
 [cawg-consent-assertion issue #14][cawg-14], which is open; the field that would carry the
-commitment in an asset (`record_commitment`) is not part of the CAWG draft.
+commitment in an asset (`record_commitment`) is not part of the CAWG draft. Changed since the
+first text of the same day: "Several logs" says what an authority with more than one log shows,
+and a proof whose leaf names another record fails H2 whatever the age of the response.
 
 A record of the profile holds its whole history as a chain of events, each carrying the digest
 of the one before it (D10, R8). That shows a rewrite only to a party that kept an earlier
@@ -273,13 +275,14 @@ need not go on to the other rules after H0 fails, nor ask for outside data after
   ("The log"). Where the checkpoint has several logs, the consumer puts the results together
   ("Several logs").
 
-**An older response.** When `leaf.seq` is beyond the record's last event and `as_of` is not
-before the record's `state.as_of`, the response was made before the checkpoint, which an honest
-authority and a cache can bring about. The verifier cannot check the proof against this
-response. It reports the proof as not checked, judges none of H2 to H7, and the consumer
-resolves the record again. A fresh response ("Evaluating a use", step 2) dated after the
-checkpoint settles the matter: there, missing events fail H2. Until the consumer gets one,
-nothing is shown.
+**An older response.** When the leaf names this record, `leaf.seq` is beyond the record's last
+event and `as_of` is not before the record's `state.as_of`, the response was made before the
+checkpoint, which an honest authority and a cache can bring about. The verifier cannot check
+the proof against this response. It reports the proof as not checked, judges none of H2 to H7,
+and the consumer resolves the record again. A fresh response ("Evaluating a use", step 2) dated
+after the checkpoint settles the matter: there, missing events fail H2. Until the consumer gets
+one, nothing is shown. A leaf that names another record fails H2 at once, since `record_uri` is
+the same in every response.
 
 H6 and H7 need data from outside: the key set and the log. A verifier that lacks either does
 not report the proof as verified, nor as false. The same goes for a log whose times are missing
