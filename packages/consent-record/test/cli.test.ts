@@ -463,6 +463,56 @@ describe('verify-record --commitment, --history-proof and --log', () => {
   );
 
   it(
+    'checks a proof against every --log, and says in which one it fails',
+    () => {
+      const [first, second] = ['history/logs/authority.json', 'history/logs/second-log.json'].map(vectorPath) as [string, string];
+      const withLogs = (proof: string, ...logs: string[]) =>
+        cli('--key-sets', KEY_SETS, EXAMPLE, '--history-proof', vectorPath(`history/proofs/${proof}.json`), ...logs.flatMap((log) => ['--log', log]));
+
+      const both = withLogs('checkpoint-2', first, second);
+      expect(both.status, both.output).toBe(0);
+      expect(evidenceNotChecked(both.output)).toEqual([]);
+      for (const log of [first, second]) expect(both.output).toContain(`counts in ${log}`);
+      expect(both.output).toMatch(/the one before it as of 2026-09-20T00:00:00Z\), first logged at 2026-10-13T00:01:00Z/);
+      expect(both.output).toContain('may use other logs');
+      // That is so with one log too.
+      const one = withLogs('checkpoint-2', first);
+      expect(one.output).toContain('in the log since 2026-10-13T00:01:00Z');
+      expect(one.output).toContain('may use other logs');
+      expect(withLogs('checkpoint-1', first, second).output).toContain('(the first in the logs)');
+
+      // The second log holds another version of checkpoint 4.
+      expect(withLogs('checkpoint-4', first).status).toBe(0);
+      for (const logs of [[first, second], [second, first]]) {
+        const split = withLogs('checkpoint-4', ...logs);
+        expect(split.status, split.output).toBe(1);
+        expect(split.output).toMatch(/H7 .*second-log\.json/);
+        expect(split.output).not.toMatch(/H7 .*authority\.json/);
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'names a --log that it could not check the proof against, and exits 0',
+    () => {
+      const log = vectorPath('history/logs/authority.json');
+      const path = join(scratch, 'log-backwards.json');
+      writeFileSync(path, JSON.stringify((JSON.parse(readFileSync(join(REPO_ROOT, log), 'utf8')) as unknown[]).reverse()));
+      const run = cli('--key-sets', KEY_SETS, EXAMPLE, '--history-proof', vectorPath('history/proofs/checkpoint-4.json'), '--log', path, '--log', log);
+      expect(run.status, run.output).toBe(0);
+      expect(evidenceNotChecked(run.output)).toEqual([expect.stringContaining(path)]);
+      expect(run.output).toContain(`counts in ${log}`);
+
+      // It is named as well when the proof fails in another.
+      const failed = cli('--key-sets', KEY_SETS, EXAMPLE, '--history-proof', vectorPath('history/proofs/checkpoint-4.json'), '--log', path, '--log', vectorPath('history/logs/second-log.json'));
+      expect(failed.status, failed.output).toBe(1);
+      expect(evidenceNotChecked(failed.output)).toEqual([expect.stringContaining(path)]);
+    },
+    TIMEOUT,
+  );
+
+  it(
     'exits 2 for an option that is given twice, and for --log without a proof',
     () => {
       const { args } = historyCase('valid', (candidate) => candidate.commitment !== undefined && candidate.log !== undefined);
@@ -471,6 +521,8 @@ describe('verify-record --commitment, --history-proof and --log', () => {
         expect(run.status, `${option}\n${run.output}`).toBe(2);
         expect(run.output).toContain(`${option} is given twice`);
       }
+      const same = cli(...args, '--log', `./${args[args.indexOf('--log') + 1]!}`);
+      expect(same.status, same.output).toBe(2);
       const log = args[args.indexOf('--log') + 1]!;
       const run = cli('--log', log, EXAMPLE);
       expect(run.status, run.output).toBe(2);

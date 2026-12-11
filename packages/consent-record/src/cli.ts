@@ -3,7 +3,7 @@
  *
  * usage: npm run verify-record -- <record.json> [--public] [--key-sets <file.json>]
  *        [--timestamp-trust <file.pem>] [--require-pq-attestation]
- *        [--commitment <file.json>] [--history-proof <file.json>]... [--log <file.json>]
+ *        [--commitment <file.json>] [--history-proof <file.json>]... [--log <file.json>]...
  *   --public    also verify the public view (the record without `disclosures`), if the file has the full one
  *   --key-sets  a JSON file mapping each `keys_uri` to its JWK Set, for the authority key set check
  *   --timestamp-trust  a PEM file of the certificates you trust as time-stamping authorities, for
@@ -17,22 +17,24 @@
  *               in which the log added them, `entry` being the entry's text; without it, or
  *               without --key-sets, no history proof is verified. For a record that was handed
  *               over, one file holds the entries of every authority. When an authority uses
- *               several logs, run the command once for each log of the proof's checkpoint
- *               (spec/history.md, "Several logs").
+ *               several logs, give it once for each log of the proofs' checkpoints: a proof that
+ *               fails in one of them fails (spec/history.md, "Several logs"). Proofs whose
+ *               checkpoints have different logs need a run each.
  *
  * Exit status: 0 when no problem is found, 1 when one is, 2 on a usage or read error. What could
  * not be checked is listed as `not checked` and does not change the status.
  */
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { parseText } from './ijson';
 import { toPublicView } from './check';
 import { verifyHistory } from './history';
-import type { HistoryResolvers, HistoryResult, JwkSet, LogEntry, VerifyResult } from './types';
+import type { CheckpointLog, HistoryResolvers, HistoryResult, JwkSet, LogEntry, VerifyResult } from './types';
 import { verifyRecord } from './verify';
 
 const USAGE =
   'usage: verify-record <record.json> [--public] [--key-sets <file.json>] [--timestamp-trust <file.pem>] [--require-pq-attestation] ' +
-  '[--commitment <file.json>] [--history-proof <file.json>]... [--log <file.json>]';
+  '[--commitment <file.json>] [--history-proof <file.json>]... [--log <file.json>]...';
 
 const VALUE_OPTIONS: ReadonlySet<string> = new Set(['--key-sets', '--timestamp-trust', '--commitment', '--log', '--history-proof']);
 
@@ -40,6 +42,7 @@ async function main(args: string[]): Promise<number> {
   let file: string | undefined;
   const single = new Map<string, string>();
   const proofFiles: string[] = [];
+  const logFiles: string[] = [];
   let publicView = false;
   let requirePq = false;
   for (let i = 0; i < args.length; i++) {
@@ -50,6 +53,10 @@ async function main(args: string[]): Promise<number> {
       const value = args[++i];
       if (value === undefined) return usage(`${arg} names no file`);
       if (arg === '--history-proof') proofFiles.push(value);
+      else if (arg === '--log') {
+        if (logFiles.some((name) => resolve(name) === resolve(value))) return usage(`--log is given twice for ${value}`);
+        logFiles.push(value);
+      }
       // Only the last would be read, and what the others say would be lost without a word.
       else if (single.has(arg)) return usage(`${arg} is given twice`);
       else single.set(arg, value);
@@ -60,8 +67,7 @@ async function main(args: string[]): Promise<number> {
   const keySetsFile = single.get('--key-sets');
   const trustFile = single.get('--timestamp-trust');
   const commitmentFile = single.get('--commitment');
-  const logFile = single.get('--log');
-  if (logFile !== undefined && proofFiles.length === 0) return usage('--log is of use only with --history-proof');
+  if (logFiles.length > 0 && proofFiles.length === 0) return usage('--log is of use only with --history-proof');
 
   let bytes: Uint8Array;
   let commitment: Uint8Array | undefined;
@@ -80,11 +86,15 @@ async function main(args: string[]): Promise<number> {
     }
     commitment = commitmentFile === undefined ? undefined : readFileSync(commitmentFile);
     proofs = proofFiles.map((name) => readFileSync(name));
-    if (logFile !== undefined) {
-      const log: unknown = JSON.parse(readFileSync(logFile, 'utf8'));
-      if (!Array.isArray(log)) throw new Error(`${logFile} is not a JSON array`);
-      resolvers = { ...resolvers, checkpoints: async (authorityId) => entriesOf(log, authorityId) };
-    }
+    const logs = logFiles.map((name): CheckpointLog => {
+      const log: unknown = JSON.parse(readFileSync(name, 'utf8'));
+      if (!Array.isArray(log)) throw new Error(`${name} is not a JSON array`);
+      return { name, trusted: true, checkpoints: async (authorityId) => entriesOf(log, authorityId) };
+    });
+    const checkpoints = logs[0]?.checkpoints;
+    // Nothing here says which logs the authority's policy names.
+    if (logs.length > 1) resolvers = { ...resolvers, logs: async () => ({ complete: false, logs }) };
+    else if (checkpoints !== undefined) resolvers = { ...resolvers, checkpoints };
   } catch (error) {
     process.stderr.write(`${(error as Error).message}\n`);
     return 2;
@@ -146,15 +156,19 @@ function printHistory(history: HistoryResult): void {
     console.log(`commitment: matches the history up to event ${c.seq}, recorded at ${c.recordedAt}; ${next}`);
   }
   for (const p of history.proofs) {
-    const before = p.previousAsOf === undefined ? 'the first in the log' : `the one before it as of ${p.previousAsOf}`;
+    const several = p.logs !== undefined;
+    const before = p.previousAsOf === undefined ? `the first in the log${several ? 's' : ''}` : `the one before it as of ${p.previousAsOf}`;
+    const since = several ? `first logged at ${p.loggedAt}` : `in the log since ${p.loggedAt}`;
     console.log(
-      `history proof at ${p.at}: checkpoint ${p.number} of ${p.authorityId}, as of ${p.asOf} (${before}), in the log since ${p.loggedAt}, ` +
+      `history proof at ${p.at}: checkpoint ${p.number} of ${p.authorityId}, as of ${p.asOf} (${before}), ${since}, ` +
         `signed with ${p.alg}, fixes the history up to event ${p.seq}; ${p.laterEvents} later events`,
     );
     if (p.conflictingEntries + p.unrecognizedEntries > 0) {
       console.log(`  log entries that do not count: ${p.conflictingEntries} conflicting, ${p.unrecognizedEntries} not recognized as the authority's`);
     }
+    for (const log of p.logs?.checked ?? []) console.log(`  counts in ${log.name}, added ${log.loggedAt}`);
   }
+  if (history.proofs.length > 0) console.log("note: an authority may use other logs than those given; its continuity policy names them");
 }
 
 /**
