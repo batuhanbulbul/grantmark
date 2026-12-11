@@ -7,6 +7,9 @@
  * verified only when none is left unchecked.
  */
 export type {
+  AuthorityLogs,
+  CheckedLog,
+  CheckpointLog,
   CheckResult,
   ExternalCheck,
   HistoryEvidence,
@@ -23,6 +26,7 @@ export type {
   RuleId,
   SignatureAlgorithm,
   Unchecked,
+  UncheckedLog,
   VerifiedCommitment,
   VerifiedHistoryProof,
   VerifiedTimestamp,
@@ -54,7 +58,7 @@ export { verifyRecord } from './verify';
 /**
  * `verifyRecord`, then evidence about the record's history (spec/history.md): a commitment
  * from an asset and proofs from the authority, with the checkpoints of a log that
- * `HistoryResolvers.checkpoints` reads. Nothing it verifies gives permission: the current
+ * `HistoryResolvers.checkpoints` reads, or of each log that `HistoryResolvers.logs` names. Nothing it verifies gives permission: the current
  * record alone does. Never rejects.
  */
 export { verifyHistory } from './history';

@@ -229,6 +229,8 @@ export interface HistoryProblem {
   /** JSON Pointer into the evidence, e.g. `/commitment/digest` or `/proofs/0/leaf/seq`. */
   readonly at: string;
   readonly message: string;
+  /** For H7 with `HistoryResolvers.logs`: the name of the log in which the checkpoint does not count. */
+  readonly log?: string;
 }
 
 /**
@@ -265,19 +267,61 @@ export interface HistoryResolvers extends Resolvers {
    * entries decide whether a later one counts (spec/history.md, "The log"). The one exception
    * is a consumer past its cut-off for a signature algorithm, which leaves out the entries
    * signed with it that the log added after the cut-off. Checking that the log itself is honest
-   * is the resolver's work. When the authority uses several logs, call `verifyHistory` once for
-   * each log of the proof's checkpoint and put the results together as spec/history.md says
-   * ("Several logs"): what counts in one log may not count in another. Never put the entries of
-   * two logs in one list. Called once per authority, on the same terms as the other resolvers
-   * (no time limit here, and a call that throws leaves the proof unchecked).
+   * is the resolver's work. The result speaks of this log only: when the authority uses several,
+   * give `logs` instead. Never put the entries of two logs in one list. Called once per
+   * authority, on the same terms as the other resolvers (no time limit here, and a call that
+   * throws leaves the proof unchecked).
    */
   readonly checkpoints?: (authorityId: string) => Promise<readonly LogEntry[] | undefined>;
   /**
-   * How many log entries to read in one call, for all authorities together, in place of
-   * `LIMITS.logEntries`: a whole number, or `Infinity` for no limit. Anything else leaves
-   * `LIMITS.logEntries` in force. An entry costs up to about two milliseconds.
+   * The logs of an authority, for a proof to be checked against each log of its checkpoint as
+   * spec/history.md says ("Several logs"): `undefined` when they are not known. In place of
+   * `checkpoints`; with both, no proof is checked. Called once per authority, on the same terms.
+   * After a hand-over that is each authority that made one of the checkpoints: the logs of an
+   * earlier one stand in its own continuity policy, not in that of the authority that serves the
+   * record.
+   */
+  readonly logs?: (authorityId: string) => Promise<AuthorityLogs | undefined>;
+  /**
+   * How many log entries to read in one call in place of `LIMITS.logEntries`: a whole number, or
+   * `Infinity` for no limit. Anything else leaves `LIMITS.logEntries` in force. An entry costs up
+   * to about two milliseconds. With `checkpoints` it is for all authorities together. With `logs`
+   * it is for each log of each authority, so that no log takes anything from another, and a log
+   * with more is not checked: one call then reads at most `LIMITS.logs` times as many.
    */
   readonly maxLogEntries?: number;
+}
+
+/** The logs of one authority, as its continuity policy names them or as far as the consumer knows them. */
+export interface AuthorityLogs {
+  /**
+   * Whether these are all the logs that the authority's continuity policy names. `false` when
+   * the consumer does not have the policy: the result then says that there may be others.
+   */
+  readonly complete: boolean;
+  /**
+   * At most `LIMITS.logs`, those of the other authorities in the call included. List a log that the consumer does not trust or cannot consult too:
+   * the first can show that a checkpoint does not count, and the second shows as missing.
+   */
+  readonly logs: readonly CheckpointLog[];
+}
+
+/** One log of an authority. */
+export interface CheckpointLog {
+  /** The consumer's name for the log, such as its URL, by which the result speaks of it. No two logs of an authority share one. */
+  readonly name: string;
+  /** Whether the consumer trusts the log to keep its promises. One that it does not trust can make a proof fail, never hold. */
+  readonly trusted: boolean;
+  /**
+   * The log's span in the authority's policy: the `as_of` of the first checkpoint it holds and
+   * of the last one, both included, as the profile writes instants (RFC 3339, `Z`). Without
+   * `to` the authority still uses the log. Without `from` it is taken to hold every checkpoint
+   * up to `to`.
+   */
+  readonly from?: string;
+  readonly to?: string;
+  /** The log's entries, on the terms of `HistoryResolvers.checkpoints`. Absent when the consumer does not consult the log. */
+  readonly checkpoints?: (authorityId: string) => Promise<readonly LogEntry[] | undefined>;
 }
 
 /** A commitment that matches the record: the events up to `seq` are those it was made for. It gives no permission. */
@@ -293,7 +337,12 @@ export interface VerifiedCommitment {
   readonly nextRecordedAt?: string;
 }
 
-/** A history proof that was verified in full, its log included. It gives no permission. */
+/**
+ * A history proof that was verified, its log included. It gives no permission. With
+ * `HistoryResolvers.logs` it holds in at least one log that the consumer trusts and fails in none
+ * that was checked, but some may not have been: `logs` says which, and so does
+ * `HistoryResult.unchecked`.
+ */
 export interface VerifiedHistoryProof {
   /** JSON Pointer into the evidence, e.g. `/proofs/0`. */
   readonly at: string;
@@ -307,36 +356,72 @@ export interface VerifiedHistoryProof {
    * this authority's checkpoints, this one is the first at or after an instant T exactly when T
    * is after `previousAsOf` and not after `asOf`. For a record that was handed over, an earlier
    * authority's checkpoint may be the one to use for T (spec/history.md, "Which terms were in
-   * force at time T").
+   * force at time T"). With several logs, the latest that any checked one gives within its span,
+   * or the end of the span of a log that ended before this checkpoint; a log in
+   * `logs.notChecked`, or another one when `logs.mayBeOthers`, may hold a later one.
    */
   readonly previousAsOf?: string;
-  /** When the log first added the checkpoint. The history up to `seq` is unchanged since then, not since `asOf`. */
+  /**
+   * When the log first added the checkpoint. The history up to `seq` is unchanged since then, not
+   * since `asOf`. With several logs, the earliest time that one the consumer trusts gives.
+   */
   readonly loggedAt: string;
   /** The last event that the checkpoint fixes. */
   readonly seq: number;
   /** How many events of the record come after `seq`: they rest on the authority's attestation alone. */
   readonly laterEvents: number;
-  /** The algorithm of the signature on the log's entry, for a consumer's own cut-off. */
+  /**
+   * The algorithm of the signature on the log's entry, for a consumer's own cut-off. With several
+   * logs, on the entry that `loggedAt` is from, which says nothing about the others: apply a
+   * cut-off to each item of `logs.checked`, or better in the resolvers, as
+   * `HistoryResolvers.checkpoints` says.
+   */
   readonly alg: string;
   /** Whether `alg` is a post-quantum one (`ML-DSA-65`). */
   readonly quantumResistant: boolean;
   /**
    * How many of the log's entries for this authority carry its signature and yet do not count:
-   * the authority broke the order of its checkpoints, or somebody else holds one of its keys.
-   * Anything but 0 deserves a look.
+   * the authority broke the order of its checkpoints, or somebody else holds one of its keys, or
+   * the log does not keep its promises and shows another order. Anything but 0 deserves a look.
+   * With several logs, those of all the checked ones together, also of one that the consumer
+   * does not trust: `logs.checked` has them apart.
    */
   readonly conflictingEntries: number;
   /**
    * How many are not recognized as the authority's: a stranger's, or the authority's own under
-   * a key that the key set seen here does not list.
+   * a key that the key set seen here does not list. With several logs, as above.
    */
   readonly unrecognizedEntries: number;
+  /** The logs of the checkpoint. Present exactly when `HistoryResolvers.logs` was given. */
+  readonly logs?: {
+    /** Those that were checked, in the order given. The checkpoint counts in each. */
+    readonly checked: readonly CheckedLog[];
+    /** Those that were not, with the reason: what they hold may contradict the proof. Each is in `HistoryResult.unchecked` too. */
+    readonly notChecked: readonly UncheckedLog[];
+    /** The consumer did not know all the logs of the authority (`AuthorityLogs.complete`). */
+    readonly mayBeOthers: boolean;
+  };
+}
+
+/** What one of several logs says about a checkpoint. `previousAsOf` is that of the log, whatever its span. */
+export interface CheckedLog
+  extends Pick<VerifiedHistoryProof, 'previousAsOf' | 'loggedAt' | 'alg' | 'quantumResistant' | 'conflictingEntries' | 'unrecognizedEntries'> {
+  readonly name: string;
+  readonly trusted: boolean;
+}
+
+export interface UncheckedLog {
+  readonly name: string;
+  readonly trusted: boolean;
+  readonly reason: string;
 }
 
 export interface HistoryUnchecked {
   /** JSON Pointer into the evidence. */
   readonly at: string;
   readonly reason: string;
+  /** With `HistoryResolvers.logs`, when one log of a proof was not checked: its name. */
+  readonly log?: string;
 }
 
 export interface HistoryResult {
@@ -344,16 +429,23 @@ export interface HistoryResult {
   readonly record: VerifyResult;
   /**
    * The record is valid, and no problem was found in the evidence. It does not say that any
-   * evidence was given or checked: see `commitment`, `proofs` and `unchecked`.
+   * evidence was given or checked: see `commitment`, `proofs` and `unchecked`, and for a proof
+   * with several logs `VerifiedHistoryProof.logs`.
    */
   readonly valid: boolean;
   /**
    * `valid`, the record is fully verified (`record.complete`), and no evidence was left
-   * unchecked. It is also true when no evidence was given.
+   * unchecked, in any log of its checkpoint. It is also true when no evidence was given. With
+   * `HistoryResolvers.logs` it is false when a verified proof may have other logs
+   * (`AuthorityLogs.complete`); with `checkpoints` it speaks of the one log.
    */
   readonly complete: boolean;
   /** At most `LIMITS.historyProblems` for each piece of evidence, so that every one that fails shows. */
   readonly problems: readonly HistoryProblem[];
+  /**
+   * What was not checked, and why. A proof that is verified or has a problem is here too when one
+   * of the logs of its checkpoint was not checked, once for each.
+   */
   readonly unchecked: readonly HistoryUnchecked[];
   /** Present when a commitment was given and matches. */
   readonly commitment?: VerifiedCommitment;

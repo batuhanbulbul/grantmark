@@ -14,6 +14,7 @@ import { clip, LIMITS } from './limits';
 import type { ConsentRecord } from './record';
 import { historySchemaProblems, type HistoryDocument } from './schema';
 import type {
+  CheckedLog,
   HistoryEvidence,
   HistoryProblem,
   HistoryResolvers,
@@ -22,6 +23,7 @@ import type {
   HistoryUnchecked,
   JwkSet,
   Problem,
+  UncheckedLog,
   VerifiedCommitment,
   VerifiedHistoryProof,
   VerifyResult,
@@ -60,7 +62,8 @@ interface HistoryProof {
 /** What one piece of evidence came to: problems, or why it was not checked, or what it shows. */
 interface Outcome<T> {
   readonly problems?: readonly HistoryProblem[];
-  readonly unchecked?: string;
+  /** A list when the proof has several logs, of which some were not checked; it may then have failed or be verified too. */
+  readonly unchecked?: string | readonly Omit<HistoryUnchecked, 'at'>[];
   readonly verified?: T;
 }
 
@@ -89,7 +92,8 @@ export async function verifyHistory(input: unknown, evidence: HistoryEvidence, g
   const unchecked: HistoryUnchecked[] = [];
   const collect = <T>(at: string, outcome: Outcome<T>): T | undefined => {
     problems.push(...(outcome.problems ?? []).slice(0, LIMITS.historyProblems));
-    if (outcome.unchecked !== undefined) unchecked.push({ at, reason: clip(outcome.unchecked) });
+    const reasons = typeof outcome.unchecked === 'string' ? [{ reason: outcome.unchecked }] : (outcome.unchecked ?? []);
+    unchecked.push(...reasons.map((entry) => ({ at, ...entry, reason: clip(entry.reason) })));
     return outcome.verified;
   };
 
@@ -119,7 +123,7 @@ export async function verifyHistory(input: unknown, evidence: HistoryEvidence, g
  */
 function askingOnce(given: HistoryResolvers): HistoryResolvers {
   try {
-    const { keySet, did, timestampTrust, checkpoints, maxLogEntries } = given;
+    const { keySet, did, timestampTrust, checkpoints, logs, maxLogEntries } = given;
     const sets = new Map<string, Promise<JwkSet | undefined>>();
     const keySetOnce = (uri: string): Promise<JwkSet | undefined> => {
       let pending = sets.get(uri);
@@ -134,6 +138,7 @@ function askingOnce(given: HistoryResolvers): HistoryResolvers {
       ...(did === undefined ? {} : { did: (url: string) => did.call(given, url) }),
       ...(timestampTrust === undefined ? {} : { timestampTrust }),
       ...(checkpoints === undefined ? {} : { checkpoints: (authorityId: string) => checkpoints.call(given, authorityId) }),
+      ...(logs === undefined ? {} : { logs: (authorityId: string) => logs.call(given, authorityId) }),
       ...(maxLogEntries === undefined ? {} : { maxLogEntries }),
     };
   } catch {
@@ -149,7 +154,7 @@ function result(
   proofs: readonly VerifiedHistoryProof[],
 ): HistoryResult {
   const valid = record.valid && problems.length === 0;
-  const complete = valid && record.complete && unchecked.length === 0;
+  const complete = valid && record.complete && unchecked.length === 0 && !proofs.some((proof) => proof.logs?.mayBeOthers);
   return { record, valid, complete, problems, unchecked, ...(commitment === undefined ? {} : { commitment }), proofs };
 }
 
@@ -342,31 +347,103 @@ async function checkProof(at: string, proof: HistoryProof, history: History, out
     problem('H6', '/signed_checkpoint/signature/kid', `key ${signature.kid} is not in the key set of ${authority}`);
     return { problems };
   }
-  const log = await outside.log(authority, keys.value);
-  if ('reason' in log) return { unchecked: log.reason };
-  const { counted, refused, conflicting, unrecognized } = log.value;
-  const entry = counted.get(digest);
-  if (entry === undefined) {
-    const why = refused.get(digest);
-    const others = `${conflicting} conflicting and ${unrecognized} unrecognized entries`;
-    const message = why === undefined ? `the log does not hold this checkpoint (it has ${others})` : `the log's entry for this checkpoint does not count: ${why}`;
-    problem('H7', '/signed_checkpoint', message);
-    return { problems };
-  }
+  const logs = await outside.logs(authority);
+  if ('reason' in logs) return { unchecked: logs.reason };
+  const { verified, ...rest } = await checkLogs(`${at}/signed_checkpoint`, digest, asOf, logs.value, (log) => outside.view(log, authority, keys.value));
+  if (verified === undefined) return rest;
   return {
+    ...rest,
     verified: {
       at,
       authorityId: authority,
       number: checkpoint.number,
       asOf: checkpoint.as_of,
-      ...(entry.previousAsOf === undefined ? {} : { previousAsOf: entry.previousAsOf }),
-      loggedAt: entry.loggedAt,
       seq: leaf.seq,
       laterEvents: history.length - leaf.seq,
+      ...verified,
+    },
+  };
+}
+
+/** The part of a verified proof that the logs of its checkpoint give. */
+type InLogs = Omit<CheckedLog, 'name' | 'trusted'> & Pick<VerifiedHistoryProof, 'logs'>;
+
+/**
+ * H7 in the logs of a checkpoint (spec/history.md, "Several logs"): those whose span holds its
+ * `as_of`. The first of the four outcomes there that applies decides. `checkpoints` gives a
+ * single log without a name, of which the result then speaks without `logs`.
+ */
+async function checkLogs(
+  at: string,
+  digest: string,
+  asOf: number,
+  { logs, complete }: KnownLogs,
+  view: (log: KnownLog) => Promise<Answer<LogView>>,
+): Promise<Outcome<InLogs>> {
+  const own = logs.filter((log) => log.from <= asOf && asOf <= log.to);
+  if (own.length === 0) {
+    if (!complete) return { unchecked: "none of the authority's logs that are known holds checkpoints of this time; there may be others" };
+    return { problems: [{ rule: 'H7', at: `${at}/checkpoint/as_of`, message: 'the authority names no log that holds checkpoints of this time' }] };
+  }
+
+  const problems: HistoryProblem[] = [];
+  const checked: CheckedLog[] = [];
+  const notChecked: UncheckedLog[] = [];
+  /** The `as_of` of the entries before this one, each within the span of its log. */
+  const before: string[] = [];
+  for (const log of own) {
+    const { name = '', trusted } = log;
+    const seen = await view(log);
+    if ('reason' in seen) {
+      notChecked.push({ name, trusted, reason: clip(seen.reason) });
+      continue;
+    }
+    const { counted, refused, conflicting, unrecognized } = seen.value;
+    const entry = counted.get(digest);
+    if (entry === undefined) {
+      const why = refused.get(digest);
+      const held =
+        why === undefined
+          ? `does not hold this checkpoint (it has ${conflicting} conflicting and ${unrecognized} unrecognized entries)`
+          : `has an entry for this checkpoint that does not count: ${why}`;
+      if (log.name === undefined) problems.push({ rule: 'H7', at, message: `the log ${held}` });
+      // The name comes last, here and below: it is the caller's, and may be so long that it is cut.
+      else problems.push({ rule: 'H7', at, message: clip(`a log that is ${trusted ? '' : 'not '}trusted ${held}; the log is ${name}`), log: name });
+      continue;
+    }
+    const { previousAsOf } = entry;
+    if (previousAsOf !== undefined && instant(previousAsOf) >= log.from) before.push(previousAsOf);
+    checked.push({
+      name,
+      trusted,
+      ...(previousAsOf === undefined ? {} : { previousAsOf }),
+      loggedAt: entry.loggedAt,
       alg: entry.alg,
       quantumResistant: entry.alg === 'ML-DSA-65',
       conflictingEntries: conflicting,
       unrecognizedEntries: unrecognized,
+    });
+  }
+  const unnamed = own.some((log) => log.name === undefined);
+  const missing = notChecked.map(({ name, reason }) => (unnamed ? { reason } : { reason: `${reason}; the log is ${name}`, log: name }));
+  if (problems.length > 0) return { problems, unchecked: missing };
+  const [first] = checked.filter((log) => log.trusted).sort((a, b) => instant(a.loggedAt) - instant(b.loggedAt));
+  if (first === undefined) return { unchecked: unnamed ? missing : [{ reason: 'no log of the checkpoint that is trusted was checked' }, ...missing] };
+  // A log that ended earlier holds no checkpoint after the end of its span. Without that end, the
+  // first checkpoint in a new log would pass for the first that the authority made.
+  for (const { end, to } of logs) if (end !== undefined && to < asOf) before.push(end);
+  const previousAsOf = before.sort((a, b) => instant(b) - instant(a))[0];
+  const sum = (count: (log: CheckedLog) => number): number => checked.reduce((total, log) => total + count(log), 0);
+  return {
+    unchecked: missing,
+    verified: {
+      ...(previousAsOf === undefined ? {} : { previousAsOf }),
+      loggedAt: first.loggedAt,
+      alg: first.alg,
+      quantumResistant: first.quantumResistant,
+      conflictingEntries: sum((log) => log.conflictingEntries),
+      unrecognizedEntries: sum((log) => log.unrecognizedEntries),
+      ...(unnamed ? {} : { logs: { checked, notChecked, mayBeOthers: !complete } }),
     },
   };
 }
@@ -497,18 +574,45 @@ interface CountedEntry {
   readonly previousAsOf: string | undefined;
 }
 
+/** A log of an authority, as the consumer gave it. */
+interface KnownLog {
+  /** Absent for the one log that `HistoryResolvers.checkpoints` reads. */
+  readonly name?: string;
+  readonly trusted: boolean;
+  /** The span, in milliseconds. */
+  readonly from: number;
+  readonly to: number;
+  /** `to` as it was given; absent for a log without an end. */
+  readonly end?: string;
+  /** Absent for a log that is not consulted. */
+  readonly entries?: (authorityId: string) => Promise<unknown>;
+  /**
+   * Entries that may still be read. Each named log has its own: whether one is read must not
+   * depend on what another holds, or a log could keep the failure in the next one from showing.
+   */
+  readonly budget: { left: number };
+}
+
+interface KnownLogs {
+  readonly logs: readonly KnownLog[];
+  readonly complete: boolean;
+}
+
 /** The key sets and the logs, each asked for once per key set or authority. */
 class Outside {
   private readonly keySets = new Map<string, Promise<Answer<ReadonlySet<string>>>>();
-  private readonly logs = new Map<string, Promise<Answer<LogView>>>();
-  /** Entries of logs that may still be read. */
-  private entriesLeft: number;
+  private readonly known = new Map<string, Promise<Answer<KnownLogs>>>();
+  private readonly views = new Map<KnownLog, Promise<Answer<LogView>>>();
   private readonly maxEntries: number;
+  /** For `HistoryResolvers.checkpoints`, whatever the authority. */
+  private readonly budget: { left: number };
+  /** Logs that `HistoryResolvers.logs` may still name. */
+  private logsLeft: number = LIMITS.logs;
 
   constructor(private readonly resolvers: HistoryResolvers) {
     const given = resolvers.maxLogEntries;
     this.maxEntries = (Number.isSafeInteger(given) && given! >= 0) || given === Infinity ? given! : LIMITS.logEntries;
-    this.entriesLeft = this.maxEntries;
+    this.budget = { left: this.maxEntries };
   }
 
   keys(uri: string | undefined): Promise<Answer<ReadonlySet<string>>> {
@@ -520,20 +624,67 @@ class Outside {
     });
   }
 
-  /** `keys` is the authority's key set: one per authority, so the answer is kept without it. */
-  log(authority: string, keys: ReadonlySet<string>): Promise<Answer<LogView>> {
-    return once(this.logs, authority, async () => {
-      if (!this.resolvers.checkpoints) return { reason: 'no log was given' };
-      const held: unknown = await this.resolvers.checkpoints(authority);
+  /** The logs of an authority. The objects are the same at every call. */
+  logs(authority: string): Promise<Answer<KnownLogs>> {
+    return once(this.known, authority, async () => {
+      const { checkpoints, logs } = this.resolvers;
+      if (checkpoints !== undefined && logs !== undefined) return { reason: 'both `checkpoints` and `logs` were given' };
+      if (logs !== undefined) {
+        const known = knownLogs(await logs(authority), this.logsLeft, this.maxEntries);
+        if ('value' in known) this.logsLeft -= known.value.logs.length;
+        return known;
+      }
+      if (checkpoints === undefined) return { reason: 'no log was given' };
+      return { value: { logs: [{ trusted: true, from: -Infinity, to: Infinity, entries: checkpoints, budget: this.budget }], complete: true } };
+    });
+  }
+
+  /** `log` is one of `logs(authority)` and `keys` that authority's key set, so the answer is kept by the log alone. */
+  view(log: KnownLog, authority: string, keys: ReadonlySet<string>): Promise<Answer<LogView>> {
+    return once(this.views, log, async () => {
+      if (log.entries === undefined) return { reason: 'the log was not consulted' };
+      const held: unknown = await log.entries(authority);
       if (!Array.isArray(held)) return { reason: 'the log is not available' };
-      if (held.length > this.entriesLeft) return { reason: `the logs hold more than ${this.maxEntries} entries` };
-      this.entriesLeft -= held.length;
+      if (held.length > log.budget.left) return { reason: `the ${log.name === undefined ? 'logs hold' : 'log holds'} more than ${this.maxEntries} entries` };
+      log.budget.left -= held.length;
       return readLog(Array.from(held as unknown[], heldEntry), authority, keys);
     });
   }
 }
 
-function once<T>(cache: Map<string, Promise<Answer<T>>>, key: string, ask: () => Promise<Answer<T>>): Promise<Answer<T>> {
+/**
+ * What `HistoryResolvers.logs` gave, copied. Anything that is not as documented makes the whole
+ * list unusable: a log left out of it, or a span read wrongly, could hide that a proof fails.
+ */
+function knownLogs(answer: unknown, maxLogs: number, maxEntries: number): Answer<KnownLogs> {
+  if (answer === undefined) return { reason: "the authority's logs are not known" };
+  const { logs, complete } = (typeof answer === 'object' && answer !== null ? answer : {}) as Record<string, unknown>;
+  if (!Array.isArray(logs) || typeof complete !== 'boolean') return { reason: "what was given for the authority's logs is no `AuthorityLogs`" };
+  if (logs.length > maxLogs) return { reason: `more than ${LIMITS.logs} logs were given for the authorities together` };
+  const known: KnownLog[] = [];
+  for (const [i, item] of Array.from(logs as unknown[]).entries()) {
+    const { name, trusted, from, to, checkpoints } = (typeof item === 'object' && item !== null ? item : {}) as Record<string, unknown>;
+    const unusable = (why: string): Answer<never> => ({ reason: `log ${i} of the authority's logs ${why}` });
+    if (typeof name !== 'string' || name === '') return unusable('has no name');
+    if (known.some((log) => log.name === name)) return unusable('has the name of another');
+    if (typeof trusted !== 'boolean') return unusable('does not say whether it is trusted');
+    if (checkpoints !== undefined && typeof checkpoints !== 'function') return unusable('has `checkpoints` that is no function');
+    if (![from, to].every((end) => end === undefined || (typeof end === 'string' && isInstant(end)))) return unusable('has a span that is not given in instants');
+    const span = { from: from === undefined ? -Infinity : instant(from as string), to: to === undefined ? Infinity : instant(to as string) };
+    if (span.from > span.to) return unusable('has a span that ends before it begins');
+    known.push({
+      name,
+      trusted,
+      ...span,
+      budget: { left: maxEntries },
+      ...(to === undefined ? {} : { end: to as string }),
+      ...(checkpoints === undefined ? {} : { entries: async (authorityId: string) => (checkpoints as (id: string) => unknown).call(item, authorityId) }),
+    });
+  }
+  return { value: { logs: known, complete } };
+}
+
+function once<K, T>(cache: Map<K, Promise<Answer<T>>>, key: K, ask: () => Promise<Answer<T>>): Promise<Answer<T>> {
   let pending = cache.get(key);
   if (!pending) {
     pending = ask().catch((error: unknown) => ({ reason: `resolver failed: ${reasonOf(error)}` }));

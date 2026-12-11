@@ -50,20 +50,27 @@ export const LIMITS = {
   historyProofs: 64,
   /** Bytes of JSON text of a history proof or a record commitment. */
   historyBytes: 64 * 1024,
-  /** Problems reported for one history proof or record commitment. */
-  historyProblems: 10,
+  /** Problems reported for one history proof or record commitment: not fewer than `logs`, so that every log in which a proof fails shows. */
+  historyProblems: 16,
   /**
    * Bytes of an entry of a log. The schema bounds every member of a signed checkpoint, so that
    * none is longer in its RFC 8785 form: an entry that is, is none.
    */
   logEntryBytes: 16 * 1024,
   /**
-   * Entries of logs that one `verifyHistory` call reads, for all authorities together, unless
+   * Entries that one `verifyHistory` call reads through `HistoryResolvers.checkpoints`, for all
+   * authorities together, and of each log that `HistoryResolvers.logs` names, unless
    * `HistoryResolvers.maxLogEntries` says otherwise. Each is parsed, and costs a signature check
    * when it looks like the authority's. A log with more is left unchecked. Daily checkpoints
    * take 13 years to reach it, hourly ones seven months.
    */
   logEntries: 5_000,
+  /**
+   * Logs that `HistoryResolvers.logs` may name in one `verifyHistory` call, a log counted once for
+   * each authority. The proofs of an authority whose logs go beyond it are left unchecked;
+   * a call for each authority, with its proofs alone, gives each the whole number.
+   */
+  logs: 16,
   /** How far a checkpoint's `as_of` may lie after the time of the log that added it, in milliseconds. */
   logSkewMs: 5 * 60 * 1000,
 } as const;
